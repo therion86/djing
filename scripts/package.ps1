@@ -13,6 +13,7 @@ New-Item -ItemType Directory -Force "$out\Lizenzen" | Out-Null
 Copy-Item "$root\build\release\Djing_artefacts\Release\Djing.exe" $out
 Copy-Item "$root\docs\ANLEITUNG.md" "$out\Anleitung.md"
 
+Copy-Item "$root\LICENSE" "$out\Lizenzen\Djing.txt"
 Copy-Item "$root\external\juce\LICENSE.md" "$out\Lizenzen\JUCE.md"
 Copy-Item "$root\external\signalsmith-stretch\LICENSE.txt" "$out\Lizenzen\Signalsmith-Stretch.txt"
 Copy-Item "$root\external\signalsmith-linear\LICENSE.txt" "$out\Lizenzen\Signalsmith-Linear.txt"
@@ -26,9 +27,11 @@ $parts = @{ 'ASIO' = 'juce_audio_devices\native\asio\LICENSE.txt'; 'FLAC' = 'juc
             'libpng' = 'juce_graphics\image_formats\pnglib\LICENSE'; 'SheenBidi' = 'juce_graphics\unicode\sheenbidi\LICENSE' }
 foreach ($p in $parts.GetEnumerator()) { Copy-Item "$m\$($p.Value)" "$out\Lizenzen\$($p.Key).txt" }
 @'
-Djing verwendet JUCE unter der AGPLv3 (https://www.gnu.org/licenses/agpl-3.0.html).
-Private Nutzung ist frei. Wer das Programm weitergibt, muss den gesamten Quellcode
-unter einer kompatiblen Lizenz mitliefern oder eine kommerzielle JUCE-Lizenz erwerben.
+Djing steht unter der GNU AGPLv3, siehe Djing.txt. Benutzen und Weitergeben ist kostenlos.
+Wer eine veraenderte Fassung weitergibt, muss ihren Quellcode unter derselben Lizenz offenlegen.
+Quellcode: https://github.com/therion86/djing
+
+Die uebrigen Dateien sind die Lizenzen der enthaltenen Bibliotheken. JUCE wird unter der AGPLv3 verwendet.
 '@ | Set-Content "$out\Lizenzen\LIESMICH.txt" -Encoding utf8
 
 $zip = "$root\dist\$name.zip"

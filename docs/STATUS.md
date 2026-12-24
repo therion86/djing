@@ -273,6 +273,7 @@ Liegt die Videoausgabe auf demselben Bildschirm, erscheint der Titel stattdessen
 - Licht: Berechnung der DMX-Werte, GDTF und grandMA2, Pakete, Patch, Gruppen, Presets, Cues, Überblendungen, Phaser, Takt, Licht zum Song, Layouts, Macros, Bedienung über die Registry, Senden an den eigenen PC
 - Video: Dekoder auf GPU und CPU mit nummerierten Bildern, Compositor pixelgenau, Zeitrechnung, Engine mit laufendem Audio, Zuordnung und Speichern
 - `DjingTests --write-video <Datei> <Breite> <Höhe> <Bilder/s> <Sekunden>` erzeugt ein Testvideo, `DjingTests --video-load <Songvideo> <Clip> <Monitor[,Monitor] oder -> <Sekunden>` misst die Bildrate unter Last
+- `DjingTests --ohne-bild`: alles außer den Bildtests, für GitHub
 - `DjingTests --list-devices` und `DjingTests --device-test <Treiber> <Gerät> [--loopback] [--silent]`: Test am echten Gerät
 - `DjingTests --video-formats <Ordner>`: prüft Bildgenauigkeit und Sprungzeiten umgewandelter Testvideos; `DjingTests --leaks <Ordner>`: Handles je Vorgang
 - `DjingTests --fixtures <Ordner>`: liest alle GDTF- und MA-Dateien eines Ordners, meldet abgelehnte und prüft den Blackout

@@ -27,6 +27,13 @@ Im Terminal:
 
 `scripts\package.ps1 [-Test]` baut die Weitergabe-Version samt Zip nach `dist/`.
 
+### Release auf GitHub
+
+1. Version in `CMakeLists.txt` erhöhen, in `CHANGELOG.md` einen Abschnitt dafür schreiben, committen und pushen.
+2. `scripts\release.ps1` starten. Es prüft alles und setzt den Tag, z. B. `v1.4.0`; mit `-Check` prüft es nur.
+3. GitHub baut das Paket, testet es (ohne die Bildtests, dort gibt es keine Grafikkarte) und legt einen **Entwurf** an.
+4. Unter *Releases* den Entwurf ansehen und veröffentlichen.
+
 Das Skript lädt JUCE und Signalsmith Stretch beim ersten Mal nach `external/` und lädt die MSVC-Umgebung nur für den eigenen Prozess.
 Es installiert nichts im System. Ergebnis: `build/release/Djing_artefacts/Release/Djing.exe`
 (statisch gelinkt, ohne weitere Dateien lauffähig).

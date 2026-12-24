@@ -28,4 +28,4 @@ Weitere Schalter: `-Run`, `-TestsOnly`, `-Config Debug`, `-Clean`, `-Asan`. Pake
 - Jede bedienbare Funktion ist ein Eintrag in der ControlRegistry (`src/core/ControlCatalog.cpp`). Oberfläche, MIDI und Tests nutzen denselben Weg.
 - Texte mit Umlauten im Code mit `T8("…")`. Oberfläche und Kommentare auf Deutsch.
 - Neue Quelldateien in `CMakeLists.txt` eintragen, Tests nach `tests/`.
-- JUCE steht unter AGPLv3: Bei Weitergabe des Programms muss der Quellcode offengelegt oder eine kommerzielle JUCE-Lizenz erworben werden.
+- Djing und JUCE stehen unter AGPLv3 (`LICENSE`): Der Quellcode jeder weitergegebenen Fassung muss offen sein. Neue Abhängigkeiten müssen dazu passen.

@@ -44,7 +44,15 @@ int main (int argc, char* argv[])
 
     ConsoleRunner runner;
     runner.setAssertOnFailure (false);
-    runner.runAllTests();
+    // Auf Rechnern ohne Grafikkarte: alles außer den Tests, die Bilder rechnen oder in Echtzeit abspielen.
+    const juce::StringArray needsGpu { "Titelanzeige", "Video-Engine", "ClipPlayer", "Video-Compositor", "Projektionsmapping: Bild" };
+    if (argc == 2 && juce::String (argv[1]) == "--ohne-bild")
+    {
+        auto tests = juce::UnitTest::getAllTests();
+        tests.removeIf ([&] (juce::UnitTest* t) { return needsGpu.contains (t->getName()); });
+        runner.runTests (tests);
+    }
+    else runner.runAllTests();
 
     int passes = 0, failures = 0;
     for (int i = 0; i < runner.getNumResults(); ++i)

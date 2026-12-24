@@ -1,0 +1,77 @@
+# Baut Djing auf einem GitHub-Rechner. Ein Tag wie v1.4.0 legt zusätzlich einen Release-Entwurf mit dem Zip an.
+# Den Tag setzt scripts\release.ps1. Von Hand gestartet (Actions > Release > Run workflow) entsteht nur ein Testpaket.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  bauen:
+    runs-on: windows-2022            # Visual Studio 2022 wie auf den Entwicklungs-PCs
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Tag und Programmversion vergleichen
+        if: github.ref_type == 'tag'
+        run: |
+          $version = [regex]::Match((Get-Content CMakeLists.txt -Raw), 'project\(Djing VERSION ([\d.]+)').Groups[1].Value
+          if ("v$version" -ne $env:GITHUB_REF_NAME) { throw "Tag $env:GITHUB_REF_NAME passt nicht zur Version $version in CMakeLists.txt." }
+          scripts\notes.ps1 -Version $version | Out-Null
+
+      - name: Media Foundation bereitstellen     # fehlt auf Windows Server manchmal
+        run: |
+          if (-not (Test-Path "$env:windir\System32\mfplat.dll")) { Install-WindowsFeature Server-Media-Foundation }
+
+      - name: Bauen und verpacken
+        run: scripts\package.ps1
+
+      - name: Tests ohne Grafikkarte
+        run: |
+          $exe = (Get-ChildItem build\release -Recurse -Filter DjingTests.exe | Select-Object -First 1).FullName
+          & $exe --ohne-bild
+          if ($LASTEXITCODE -ne 0) { throw 'Tests fehlgeschlagen.' }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Djing
+          path: dist/*.zip
+          if-no-files-found: error
+
+  entwurf:
+    if: github.ref_type == 'tag'
+    needs: bauen
+    runs-on: windows-2022
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: Djing
+          path: dist
+      - name: Release-Entwurf anlegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          $zip = "dist\Djing-$version.zip"
+          $sum = "$zip.sha256"
+          "$((Get-FileHash $zip -Algorithm SHA256).Hash.ToLower())  Djing-$version.zip" | Set-Content $sum -Encoding ascii
+          [IO.File]::WriteAllText("$pwd\notes.md", (scripts\notes.ps1 -Version $version))
+          gh release create $env:GITHUB_REF_NAME $zip $sum --draft --verify-tag --title "Djing $version" --notes-file notes.md
+          if ($LASTEXITCODE -ne 0) { throw 'Der Release-Entwurf konnte nicht angelegt werden.' }
