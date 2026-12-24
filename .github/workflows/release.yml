@@ -5,6 +5,8 @@ name: Release
 on:
   push:
     tags: ['v*']
+    branches: [main]                 # Probelauf ohne Release, wenn sich am Ablauf etwas ändert
+    paths: ['.github/workflows/release.yml', 'scripts/**', 'tests/**']
   workflow_dispatch:
 
 permissions:
@@ -40,8 +42,13 @@ jobs:
       - name: Tests ohne Grafikkarte
         run: |
           $exe = (Get-ChildItem build\release -Recurse -Filter DjingTests.exe | Select-Object -First 1).FullName
-          & $exe --ohne-bild
-          if ($LASTEXITCODE -ne 0) { throw 'Tests fehlgeschlagen.' }
+          $name = ''
+          & $exe --ohne-bild | ForEach-Object {
+            $_
+            if ($_ -match '^Starting tests in: (.*)') { $name = $Matches[1] }
+            if ($_ -match '^!!!') { "::error title=Test gescheitert::$name $_" }
+          }
+          if ($LASTEXITCODE -ne 0) { throw "Tests fehlgeschlagen (Code $LASTEXITCODE)." }
 
       - uses: actions/upload-artifact@v7
         with:

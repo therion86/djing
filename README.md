@@ -46,9 +46,8 @@ Einstellungen, Bibliothek (`library.db`, tägliche Sicherung `.bak`), Controller
 mit `--track-a <Datei>` bis `--track-d <Datei>` werden beim Start Tracks geladen.
 Solange Djing läuft, merkt sich `sitzung.json` geladene Tracks und Positionen, um sie nach einem Absturz wiederherzustellen.
 
-## Lizenz der Abhängigkeiten
+## Lizenz
 
-JUCE wird unter der AGPLv3 verwendet. Private Nutzung ist kostenlos. Bei einer Weitergabe des Programms
-muss der gesamte Quellcode unter kompatibler Lizenz offengelegt oder eine JUCE-Lizenz erworben werden.
+Djing steht unter der [GNU AGPLv3](LICENSE), wie JUCE, auf dem es aufbaut. Benutzen, ändern und weitergeben ist kostenlos. Wer eine veränderte Fassung weitergibt, muss ihren Quellcode unter derselben Lizenz offenlegen.
 
 Signalsmith Stretch und Signalsmith Linear (MIT) liefern den Key Lock. SQLite kommt aus Windows (`winsqlite3`).
