@@ -260,11 +260,11 @@ void LightManager::loadTypes()
 {
     types = builtInTypes();
     int broken = 0;
-    for (const auto& f : typeFolder.findChildFiles (juce::File::findFiles, false, "*.gdtf;*.json"))
+    for (const auto& f : typeFolder.findChildFiles (juce::File::findFiles, false, "*.gdtf;*.xml;*.xmlp;*.json"))
     {
         std::shared_ptr<const FixtureType> t;
         juce::String error;
-        if (f.hasFileExtension ("gdtf")) t = readGdtf (f, error);
+        if (! f.hasFileExtension ("json")) t = readFixtureFile (f, error);
         else if (auto v = typeFromVar (juce::JSON::parse (f)))
         {
             auto copy = std::make_shared<FixtureType> (*v);
@@ -294,16 +294,19 @@ void LightManager::bindModes()
     }
 }
 
-juce::Result LightManager::importGdtf (const juce::File& source, juce::String& key)
+juce::Result LightManager::importFixture (const juce::File& source, juce::String& key)
 {
     juce::String error;
-    const auto t = readGdtf (source, error);
+    const auto t = readFixtureFile (source, error);
     if (t == nullptr) return juce::Result::fail (error);
     if (typeFolder.createDirectory().failed()) return juce::Result::fail ("Der Ordner \"lampen\" ist nicht beschreibbar.");
     // Dieselbe Lampe ersetzt ihre alte Fassung, statt doppelt zu erscheinen.
     const auto old = findType (t->key);
-    const auto target = old != nullptr ? old->file : typeFolder.getNonexistentChildFile (juce::File::createLegalFileName (t->title()).substring (0, 80), ".gdtf", false);
-    if (source != target && ! source.copyFileTo (target)) return juce::Result::fail ("Die GDTF-Datei konnte nicht kopiert werden.");
+    const bool replace = old != nullptr && old->file.hasFileExtension (source.getFileExtension());
+    const auto target = replace ? old->file : typeFolder.getNonexistentChildFile (juce::File::createLegalFileName (t->title()).substring (0, 80), source.getFileExtension().toLowerCase(), false);
+    if (source != target && ! source.copyFileTo (target)) return juce::Result::fail ("Die Datei konnte nicht kopiert werden.");
+    target.setReadOnly (false);
+    if (old != nullptr && ! replace) old->file.deleteFile();
     key = t->key;
     loadTypes();
     bindModes();

@@ -53,7 +53,8 @@ In der Video-Sektion **MAP** drücken (oder *Einstellungen → Video → Projekt
 Oben *Licht* (Strg+8) öffnet das Lichtfenster. Es bleibt neben dem Hauptfenster offen.
 
 1. **Verbindung:** Protokoll (Art-Net oder sACN), Netzwerkanschluss und IP-Adresse des Nodes eintragen. *Node suchen* findet Art-Net-Geräte, Doppelklick übernimmt die Adresse. *Erstes Universum im Netz* muss zur Einstellung am Node passen.
-2. **Lampenbibliothek:** GDTF-Datei der Lampe importieren (kostenlos nach Anmeldung auf gdtf-share.com) oder *Neue Lampe*: je DMX-Kanal die Funktion aus der Anleitung der Lampe wählen. *Pan fein* und *Tilt fein* sind die zweiten Bytes bei 16 Bit. Bei *Shutter / Strobe* gehört der Wert "offen" in das Feld Ruhewert.
+2. **Lampenbibliothek:** GDTF-Datei der Lampe importieren (kostenlos nach Anmeldung auf gdtf-share.com), eine grandMA2-Datei (`.xml`, `.xmlp`) importieren oder *Neue Lampe*: je DMX-Kanal die Funktion aus der Anleitung der Lampe wählen. *Pan fein* und *Tilt fein* sind die zweiten Bytes bei 16 Bit. Bei *Shutter / Strobe* gehört der Wert "offen" in das Feld Ruhewert.
+   Ist grandMA2 onPC auf dem PC installiert, durchsucht *MA2-Bibliothek* deren Lampen direkt. grandMA3-Lampen bitte dort als GDTF exportieren.
 3. **Steuern & Patch:** Lampe und Modus wählen, Anzahl eintragen, *Hinzufügen*. Leere Adressfelder nehmen den nächsten freien Platz. An der Lampe muss dieselbe Adresse eingestellt sein.
 4. **AUSGABE** einschalten. *Finden* schaltet die gewählten Lampen auf volles Licht.
 

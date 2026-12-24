@@ -17,7 +17,7 @@ Verbindlich ist die Ansicht *Einstellungen → Funktionsstatus*: Sie wird zur La
 ## Phase 9 im Detail
 
 Funktioniert: Ausgabe über Art-Net (Broadcast oder an eine IP) und sACN (Multicast oder an eine IP) mit bis zu 32 Universen; Wahl des Netzwerkanschlusses; Suche nach Art-Net-Geräten;
-Patch mit automatischer Adressvergabe, Mehrfachauswahl, Warnung bei Überschneidung, Pan/Tilt-Umkehr; Import von GDTF-Dateien; eigene Lampen Kanal für Kanal; acht allgemeine Lampentypen;
+Patch mit automatischer Adressvergabe, Mehrfachauswahl, Warnung bei Überschneidung, Pan/Tilt-Umkehr; Import von GDTF und grandMA2 (`.xml`, `.xmlp`) samt Suche in der Bibliothek einer installierten grandMA2 onPC; eigene Lampen Kanal für Kanal; acht allgemeine Lampentypen;
 Steuern der gewählten Lampen über Farbfeld, Positionsfeld, 18 Regler und alle Einzelkanäle; Master, Blackout, Strobosperre, *Finden*. Regler und Tasten sind per MIDI Learn belegbar (im Lichtfenster nicht eigens getestet).
 
 | Geprüft (24.12.2026, zweiter PC) | Ergebnis |
@@ -25,12 +25,14 @@ Steuern der gewählten Lampen über Farbfeld, Positionsfeld, 18 Regler und alle 
 | Aufbau der Pakete Byte für Byte (Art-Net, sACN) | wie im Test aus den Protokollbeschreibungen abgeleitet |
 | Senden, Blackout, Wiederholung, Abmelden über den eigenen PC (127.0.0.1) | bestanden |
 | Dimmer, 16 Bit, Umkehr, CMY, Strobosperre, GDTF mit Pixeln, defekte Dateien, Neustart | bestanden |
+| Bibliothek von grandMA2 onPC 3.9.61 | 36 691 von 36 856 Dateien gelesen; 165 brauchen mehrere Startadressen und werden abgelehnt; Blackout rechnerisch bei allen dunkel |
 
 **Nicht geprüft:** grandMA3 4Port Node (auch nicht, ob er auf die Suche antwortet), echte Lampen, echte GDTF-Dateien von Herstellern (nur eine selbst geschriebene Testdatei), Broadcast und Multicast über ein echtes Netz, Belastungstest mit Lichtausgabe.
 
 Grenzen:
 - Eingestellte Werte gelten bis zum Beenden. Presets, Cues und Effekte folgen in Phase 10 und 11.
 - Pixel einer Leiste lassen sich nur einzeln über die Kanalliste, sonst gemeinsam steuern.
+- dot2-Dateien sind nicht geprüft. grandMA3-XML wird nicht gelesen, Djing verweist auf den GDTF-Export.
 - GDTF-Modi mit mehreren Startadressen werden nicht unterstützt, Djing meldet sie.
 - Eingebaute Blitz- und Automatikprogramme einer Lampe erkennt die Strobosperre nur, wenn der Kanal als Strobe gekennzeichnet ist.
 
@@ -206,6 +208,7 @@ Liegt die Videoausgabe auf demselben Bildschirm, erscheint der Titel stattdessen
 - `DjingTests --write-video <Datei> <Breite> <Höhe> <Bilder/s> <Sekunden>` erzeugt ein Testvideo, `DjingTests --video-load <Songvideo> <Clip> <Monitor[,Monitor] oder -> <Sekunden>` misst die Bildrate unter Last
 - `DjingTests --list-devices` und `DjingTests --device-test <Treiber> <Gerät> [--loopback] [--silent]`: Test am echten Gerät
 - `DjingTests --video-formats <Ordner>`: prüft Bildgenauigkeit und Sprungzeiten umgewandelter Testvideos; `DjingTests --leaks <Ordner>`: Handles je Vorgang
+- `DjingTests --fixtures <Ordner>`: liest alle GDTF- und MA-Dateien eines Ordners, meldet abgelehnte und prüft den Blackout
 - `DjingTests --library <Ordner>`: misst Einlesen und Abgleich eines echten Ordners mit temporärer Datenbank
 - `DjingTests --controllers [--leds] <Sekunden>`: zeigt angeschlossene Controller und jede Bewegung; `--leds` schaltet die LEDs nacheinander ein
 - `Djing.exe --selftest <Ordner>`: 128 Ansichten von 1024×640 bis 3840×2160; prüft Überlappung, Lage und

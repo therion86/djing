@@ -89,6 +89,8 @@ Ein `Mapping` ist ein reiner Datensatz (Ausgänge, Flächen, Masken), der mit de
 - **Lampe:** Ein Modus ist eine Liste von Kanälen mit Funktionsbereichen (GDTF-Attribute). Gespeichert ist je Kanal der DMX-Rohwert, erst `render()` rechnet Master, Blackout und Umkehrung ein. Lampen ohne Dimmerkanal dimmt Djing über die Farben.
 - **Strobosperre:** Werte in einem Bereich mit "Strobe" im Attribut werden durch den offenen Shutter ersetzt. Blitzprogramme in Bereichen ohne diese Kennzeichnung (z. B. "Auto") erkennt Djing nicht.
 - **GDTF:** Die Original-Datei liegt im Datenordner unter `lampen/` und wird bei jedem Start gelesen, spätere Verbesserungen am Import gelten daher sofort. Gelesen werden Modi, Kanäle, Pixel (Geometrie-Verweise); nicht 3D-Modelle, Gobo-Bilder, Abhängigkeiten zwischen Kanälen und Modi mit mehreren Startadressen.
+- **grandMA2:** `.xml` und `.xmlp` (dasselbe XML, gzip mit kurzem Kopf). MA-Attribute werden in GDTF-Namen übersetzt; Farben mit umgekehrtem Bereich sind CMY. Hängt eine Funktion vom Wert eines anderen Kanals ab, gilt die Fassung zu dessen Standardwert. Die Bibliothek von MA wird nur gelesen und nur einzeln in den Datenordner kopiert; sie gehört nicht ins Repository oder Paket.
+- **Teile ohne Dimmerkanal** (z. B. Pixel neben einem gedimmten Weiß) dimmt Djing über ihre Farben (`softDimmed`). Bei Blackout gehen alle Farben und Dimmer auf dunkel.
 - **Bedienung:** Die Menge der Controls ist fest, die der Lampen nicht. Deshalb wirken `light.sel.*` auf die ausgewählten Lampen; nach einem Wechsel der Auswahl zeigen die Regler die erste Lampe, ohne etwas zu verändern.
 
 ## Threads (Ziel)
@@ -140,7 +142,7 @@ Hintergrund-Threads. Verschobene Dateien erkennt ein Fingerabdruck aus Größe u
 | `src/video` ClipPlayer, VideoCompositor, VideoSync, VideoEngine, VideoManager | Dekoder, Bildmischung, Zeitrechnung, Render-Thread, Verwaltung | vorhanden |
 | `src/video` ProjectionMapping, MappingRenderer | Flächen, Masken und Ausgänge als Daten; Zeichnen auf der Grafikkarte | vorhanden |
 | `src/ui` MappingEditor | Bearbeiten mit der Maus | vorhanden |
-| `src/light` Fixture, Gdtf, DmxOutput, LightManager | Lampenmodell, GDTF-Import, Art-Net/sACN, Patch und Auswahl | vorhanden |
+| `src/light` Fixture, Gdtf, MaFixture, DmxOutput, LightManager | Lampenmodell, Import von GDTF und grandMA2, Art-Net/sACN, Patch und Auswahl | vorhanden |
 | `src/ui` LightWindow | Lichtfenster | vorhanden |
 
 Künftige Module werden erst mit ihrer Implementierung angelegt; es gibt keine leeren Platzhalterklassen.

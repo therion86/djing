@@ -41,7 +41,8 @@ public:
     // Lampenbibliothek
     const std::vector<std::shared_ptr<const light::FixtureType>>& getTypes() const { return types; }
     std::shared_ptr<const light::FixtureType> findType (const juce::String& key) const;
-    juce::Result importGdtf (const juce::File&, juce::String& key);
+    /** GDTF oder grandMA2 (.xml, .xmlp). Kopiert die Datei in den Datenordner. */
+    juce::Result importFixture (const juce::File&, juce::String& key);
     /** Speichert einen eigenen Typ; leerer key legt ihn neu an. */
     juce::Result saveCustom (juce::String& key, const juce::String& manufacturer, const juce::String& name, const juce::String& modeName, std::vector<light::Slot>);
     juce::Result removeType (const juce::String& key);

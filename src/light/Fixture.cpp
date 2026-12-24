@@ -34,7 +34,7 @@ bool isColour (const juce::String& a)
 {
     return a.startsWith ("ColorAdd_") || a == "ColorRGB_Red" || a == "ColorRGB_Green" || a == "ColorRGB_Blue";
 }
-bool isPosition (const juce::String& a) { return a.startsWith ("Pan") || a.startsWith ("Tilt") || a.startsWith ("Position"); }
+bool isPosition (const juce::String& a) { return a.startsWithIgnoreCase ("Pan") || a.startsWithIgnoreCase ("Tilt") || a.startsWithIgnoreCase ("Position"); }
 
 juce::uint32 at (const ChannelFunction& f, double v)
 {
@@ -68,14 +68,14 @@ const ChannelFunction* Channel::find (const juce::StringArray& attributes) const
 const ChannelFunction* Channel::findStrobe() const
 {
     for (auto& f : functions)
-        if (f.isStrobe()) return &f;
+        if (f.isStrobe() && (f.attribute.startsWith ("Shutter") || f.attribute == "StrobeFrequency" || f.attribute == "StrobeRate")) return &f;
     return nullptr;
 }
 
 void Mode::finish()
 {
     footprint = 0;
-    hasDimmer = hasColour = false;
+    hasDimmer = hasColour = hasSoftDimmer = false;
     for (auto& c : channels)
     {
         for (const int o : c.offsets) footprint = juce::jmax (footprint, o);
@@ -84,6 +84,11 @@ void Mode::finish()
             hasDimmer = hasDimmer || f.attribute == "Dimmer";
             hasColour = hasColour || isColour (f.attribute);
         }
+    }
+    for (auto& c : channels)
+    {
+        c.softDimmed = c.softDimmed || (! hasDimmer && ! c.functions.empty() && isColour (c.functions[0].attribute));
+        hasSoftDimmer = hasSoftDimmer || c.softDimmed;
     }
 }
 
@@ -107,16 +112,19 @@ const std::vector<SlotFunction>& slotFunctions()
     return list;
 }
 
+juce::String attributeLabel (const juce::String& attribute)
+{
+    for (auto& f : slotFunctions())
+        if (attribute == f.key) return T8 (f.label);
+    return attribute == "Shutter1" ? juce::String ("Shutter") : attribute == "ColorAdd_WW" ? T8 ("Warmweiß") : attribute == "ColorAdd_CW" ? T8 ("Kaltweiß")
+         : attribute == "ColorAdd_GY" ? juce::String ("Lime") : attribute == "Haze1" ? juce::String ("Dunst") : attribute;
+}
+
 Mode modeFromSlots (const juce::String& name, const std::vector<Slot>& slots)
 {
     Mode m;
     m.name = name;
-    const auto label = [] (const juce::String& key)
-    {
-        for (auto& f : slotFunctions())
-            if (key == f.key) return T8 (f.label);
-        return key;
-    };
+    const auto label = [] (const juce::String& key) { return attributeLabel (key); };
     std::vector<juce::String> keys;
     for (size_t i = 0; i < slots.size(); ++i)
         if (! slots[i].function.endsWith ("Fine"))
@@ -238,7 +246,7 @@ std::optional<double> getParameter (const Fixture& f, int p)
     if (f.mode == nullptr || ! juce::isPositiveAndBelow (p, (int) lightParameters.size())) return {};
     const auto& a = parameterAttributes()[(size_t) p];
     if (p == dimmerParameter && ! f.mode->hasDimmer)
-        return f.mode->hasColour ? std::optional<double> (f.virtualDimmer) : std::nullopt;
+        return f.mode->hasSoftDimmer ? std::optional<double> (f.virtualDimmer) : std::nullopt;
     for (const bool inverse : { false, true })
         for (size_t i = 0; i < f.mode->channels.size() && i < f.values.size(); ++i)
         {
@@ -257,13 +265,13 @@ std::optional<double> getParameter (const Fixture& f, int p)
 bool setParameter (Fixture& f, int p, double v)
 {
     if (f.mode == nullptr || ! juce::isPositiveAndBelow (p, (int) lightParameters.size())) return false;
-    if (p == dimmerParameter && ! f.mode->hasDimmer)
+    bool done = false;
+    if (p == dimmerParameter && f.mode->hasSoftDimmer)      // zusätzlich zu echten Dimmerkanälen anderer Teile der Lampe
     {
         f.virtualDimmer = juce::jlimit (0.0, 1.0, v);
-        return f.mode->hasColour;
+        done = true;
     }
     const auto& a = parameterAttributes()[(size_t) p];
-    bool done = false;
     for (const bool inverse : { false, true })
     {
         for (size_t i = 0; i < f.mode->channels.size() && i < f.values.size(); ++i)
@@ -272,7 +280,8 @@ bool setParameter (Fixture& f, int p, double v)
             const auto* fn = p == strobeParameter ? c.findStrobe() : c.find (inverse ? a.inverse : a.direct);
             if (fn == nullptr) continue;
             f.values[i] = p == strobeParameter ? (v <= 0.0 ? c.open : at (*fn, v))
-                        : p == dimmerParameter ? atLevel (*fn, v) : at (*fn, inverse ? 1.0 - v : v);
+                        : p == dimmerParameter ? atLevel (*fn, v) : v <= 0.0 && ! inverse && (c.standard < fn->from || c.standard > fn->to) ? c.standard     // Prisma, Frost: null heißt "nicht im Strahl"
+                        : at (*fn, inverse ? 1.0 - v : v);
             done = true;
         }
         if (done) break;
@@ -285,7 +294,6 @@ void render (const Fixture& f, const RenderOptions& o, Universe& out)
     if (f.mode == nullptr || f.values.size() != f.mode->channels.size()) return;
     const auto& mode = *f.mode;
     const double master = o.blackout ? 0.0 : juce::jlimit (0.0, 1.0, o.master);
-    const bool scalesColour = ! mode.hasDimmer && mode.hasColour;
 
     for (size_t i = 0; i < mode.channels.size(); ++i)
     {
@@ -307,12 +315,13 @@ void render (const Fixture& f, const RenderOptions& o, Universe& out)
             if (fn == d)              raw = atLevel (*d, level (*d, raw) * master);
             else if (master <= 0.0)   raw = atLevel (*d, 0.0);
         }
-        else if (scalesColour)
+        else if (const auto colour = std::find_if (c.functions.begin(), c.functions.end(), [] (auto& x) { return isColour (x.attribute); }); colour != c.functions.end())
         {
-            if (fn != nullptr && isColour (fn->attribute))
-                raw = at (*fn, within (*fn, raw) * master * (f.highlight ? 1.0 : f.virtualDimmer));
+            // Auch bei echtem Dimmer, denn er muss nicht für alle Teile der Lampe gelten. Der unterste Farbbereich beginnt bei dunkel.
+            if (o.blackout) raw = colour->from;
+            else if (c.softDimmed && fn != nullptr && isColour (fn->attribute)) raw = at (*fn, within (*fn, raw) * master * (f.highlight ? 1.0 : f.virtualDimmer));
         }
-        // Weder Dimmer noch Farbe, z. B. Laser oder Nebel: Bei Blackout alles auf null, nur nicht die Position.
+        // Ohne Dimmer könnte jeder Kanal Licht machen (Laser, Farbprogramme): Bei Blackout alles auf null, nur nicht die Position.
         else if (o.blackout && ! mode.hasDimmer && (fn == nullptr || ! isPosition (fn->attribute)))
             raw = 0;
 

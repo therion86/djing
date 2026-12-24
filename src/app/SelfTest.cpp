@@ -489,6 +489,14 @@ static void checkLight (AppContext& app, const juce::File& dir, juce::StringArra
     expect (light.add (key, T8 ("8 Kanäle"), "Kopf", 2, 2, 1).wasOk(), "Eigene Lampe patchen");
     expect (light.add ("builtin:dimmer", "1 Kanal", "Doppelt", 1, 1, 3).wasOk(), "Doppelte Adresse");
 
+    const auto ma = dir.getChildFile ("ma-bibliothek");
+    ma.createDirectory();
+    const auto maFile = ma.getChildFile ("test@farbspot@std.xml");
+    maFile.replaceWithText ("<MA><FixtureType name=\"Farbspot\" mode=\"Std\"><manufacturer>Test</manufacturer><Modules><Module><ChannelType attribute=\"DIM\" coarse=\"1\"/>"
+                            "<ChannelType attribute=\"COLORRGB1\" coarse=\"2\"/><ChannelType attribute=\"COLORRGB2\" coarse=\"3\"/><ChannelType attribute=\"COLORRGB3\" coarse=\"4\"/></Module></Modules></FixtureType></MA>");
+    juce::String maKey;
+    expect (light.importFixture (maFile, maKey).wasOk() && light.findType (maKey) != nullptr && light.removeType (maKey).wasOk(), "MA-Import");
+
     LightView view (r, light);
     view.setSize (1060, 700);
     auto* table = findChild<juce::TableListBox> (view);
@@ -528,6 +536,20 @@ static void checkLight (AppContext& app, const juce::File& dir, juce::StringArra
     view.showTab (1);
     settle();
     expect (savePng (view, dir.getChildFile ("licht-bibliothek.png")), "Screenshot");
+    // Mit installierter grandMA2 onPC deren echte Bibliothek, sonst bleibt die Taste aus
+    if (auto* button = findChild<juce::TextButton> (view, [] (auto& b) { return b.getButtonText().startsWith ("MA2"); }); button != nullptr && button->isEnabled())
+    {
+        const auto start = juce::Time::getMillisecondCounterHiRes();
+        button->onClick();
+        juce::Logger::writeToLog ("MA2-Bibliothek geoeffnet in " + juce::String (juce::Time::getMillisecondCounterHiRes() - start, 0) + " ms");
+        auto* browser = findChild<juce::Component> (view, [] (auto& c) { return c.getName() == "MA2-Bibliothek"; });
+        auto* search = browser != nullptr ? findChild<juce::TextEditor> (*browser) : nullptr;
+        if (search == nullptr) return expect (false, "Suche fehlt");
+        search->setText ("cameo auro", false);
+        search->onTextChange();
+        settle();
+        expect (savePng (view, dir.getChildFile ("licht-ma-bibliothek.png")), "Screenshot");
+    }
     view.showTab (2);
     settle();
     expect (savePng (view, dir.getChildFile ("licht-verbindung.png")), "Screenshot");

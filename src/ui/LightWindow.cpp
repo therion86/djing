@@ -494,6 +494,106 @@ struct SlotList : juce::Component
     bool editable = false;
 };
 
+//==============================================================================
+/** Sucht in der Fixture-Bibliothek einer installierten grandMA2 onPC. Gelesen werden nur Dateinamen: "hersteller@lampe@modus.xmlp". */
+struct MaBrowser : juce::Component, juce::ListBoxModel
+{
+    MaBrowser()
+    {
+        setName ("MA2-Bibliothek");
+        prepare (search, T8 ("Hersteller, Lampe oder Modus, z. B. cameo auro"), 80);
+        search.onTextChange = [this] { filter(); };
+        search.onReturnKey = [this] { list.selectRow (0); };
+        search.onEscapeKey = [this] { if (onClose) onClose(); };
+        list.setModel (this);
+        list.setRowHeight (24);
+        list.setMultipleSelectionEnabled (true);
+        take.onClick = [this] { if (onImport) onImport (chosen()); };
+        close.onClick = [this] { if (onClose) onClose(); };
+        for (auto* c : std::initializer_list<juce::Component*> { &search, &list, &take, &close }) addAndMakeVisible (c);
+    }
+    void open (const juce::File& f)
+    {
+        if (folder != f || files.isEmpty())
+        {
+            folder = f;
+            files.clear();
+            for (const auto& e : juce::RangedDirectoryIterator (folder, false, "*.xml;*.xmlp", juce::File::findFiles)) files.add (e.getFile().getFileName());
+            files.sortNatural();
+        }
+        filter();
+    }
+    void filter()
+    {
+        juce::StringArray words;
+        words.addTokens (search.getText().toLowerCase(), " ", {});
+        words.removeEmptyStrings();
+        hits.clearQuick();
+        for (int i = 0; i < files.size(); ++i)
+        {
+            bool ok = true;
+            for (auto& w : words) ok = ok && files[i].containsIgnoreCase (w);
+            if (ok) hits.add (i);
+        }
+        list.deselectAllRows();
+        list.updateContent();
+        list.repaint();
+        repaint();
+    }
+    juce::Array<juce::File> chosen() const
+    {
+        juce::Array<juce::File> result;
+        const auto rows = list.getSelectedRows();
+        for (int i = 0; i < rows.size() && i < 50; ++i)
+            if (juce::isPositiveAndBelow (rows[i], hits.size())) result.add (folder.getChildFile (files[hits[rows[i]]]));
+        return result;
+    }
+    int getNumRows() override { return hits.size(); }
+    void listBoxItemDoubleClicked (int, const juce::MouseEvent&) override { take.onClick(); }
+    void returnKeyPressed (int) override { take.onClick(); }
+    void paintListBoxItem (int row, juce::Graphics& g, int w, int h, bool selected) override
+    {
+        if (! juce::isPositiveAndBelow (row, hits.size())) return;
+        if (selected) g.fillAll (colours::accent.withAlpha (0.3f));
+        juce::StringArray parts;
+        parts.addTokens (files[hits[row]].upToLastOccurrenceOf (".", false, false).replaceCharacter ('_', ' '), "@", {});
+        g.setFont (uiFont (13.0f));
+        const int third = w / 3;
+        for (int i = 0; i < 3 && i < parts.size(); ++i)
+        {
+            g.setColour (i == 1 ? colours::text : colours::dimText);
+            g.drawText (parts[i], 8 + i * third, 0, third - 10, h, juce::Justification::centredLeft, true);
+        }
+    }
+    void resized() override
+    {
+        auto area = getLocalBounds();
+        auto r = area.removeFromBottom (rowHeight);
+        area.removeFromBottom (gap);
+        take.setBounds (r.removeFromLeft (130)); r.removeFromLeft (gap);
+        close.setBounds (r.removeFromLeft (100));
+        search.setBounds (area.removeFromTop (rowHeight));
+        header = area.removeFromTop (28);
+        list.setBounds (area);
+    }
+    void paint (juce::Graphics& g) override
+    {
+        g.fillAll (colours::panel);
+        g.setColour (colours::dimText);
+        g.setFont (uiFont (13.0f));
+        g.drawText (juce::String (hits.size()) + " von " + juce::String (files.size()) + " Dateien aus " + folder.getParentDirectory().getFileName() + T8 ("  ·  Doppelklick übernimmt, Strg wählt mehrere"), header, juce::Justification::centredLeft, true);
+    }
+    std::function<void (juce::Array<juce::File>)> onImport;
+    std::function<void()> onClose;
+    juce::TextEditor search;
+    juce::ListBox list;
+    juce::TextButton take { T8 ("Übernehmen") }, close { T8 ("Schließen") };
+    juce::File folder;
+    juce::StringArray files;
+    juce::Array<int> hits;
+    juce::Rectangle<int> header;
+};
+
 struct TypesPage : juce::Component, juce::ListBoxModel, juce::ChangeListener
 {
     explicit TypesPage (LightManager& m) : light (m)
@@ -512,16 +612,24 @@ struct TypesPage : juce::Component, juce::ListBoxModel, juce::ChangeListener
 
         import.onClick = [this]
         {
-            chooser = std::make_unique<juce::FileChooser> (T8 ("GDTF-Dateien wählen"), juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile ("Downloads"), "*.gdtf");
-            chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::canSelectMultipleItems, [this] (const juce::FileChooser& c)
-            {
-                juce::StringArray errors;
-                juce::String last;
-                for (auto& f : c.getResults())
-                    if (const auto r = light.importGdtf (f, last); r.failed()) errors.add (r.getErrorMessage());
-                if (last.isNotEmpty()) show (last);
-                message.setText (errors.joinIntoString (" "), juce::dontSendNotification);
-            });
+            chooser = std::make_unique<juce::FileChooser> (T8 ("Lampen wählen: GDTF oder grandMA2"), juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile ("Downloads"), "*.gdtf;*.xml;*.xmlp");
+            chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::canSelectMultipleItems, [this] (const juce::FileChooser& c) { load (c.getResults()); });
+        };
+        browse.setTooltip (T8 ("Durchsucht die Lampen der auf diesem PC installierten grandMA2 onPC"));
+        browse.setEnabled (maLibrary != juce::File());
+        browse.onClick = [this]
+        {
+            browser.setVisible (true);
+            browser.toFront (false);
+            browser.open (maLibrary);
+            browser.search.grabKeyboardFocus();
+        };
+        browser.onClose = [this] { browser.setVisible (false); };
+        browser.onImport = [this] (juce::Array<juce::File> files)
+        {
+            if (files.isEmpty()) return;
+            browser.setVisible (false);
+            load (files);
         };
         create.onClick = [this] { edit ({}, {}, {}, { Slot { "Dimmer" }, Slot { "ColorAdd_R" }, Slot { "ColorAdd_G" }, Slot { "ColorAdd_B" } }); };
         copy.onClick = [this]
@@ -544,8 +652,9 @@ struct TypesPage : juce::Component, juce::ListBoxModel, juce::ChangeListener
                 message.setText (r.getErrorMessage(), juce::dontSendNotification);
             });
         };
-        for (auto* c : std::initializer_list<juce::Component*> { &list, &import, &create, &copy, &store, &erase, &manufacturer, &name, &mode, &viewport, &message }) addAndMakeVisible (c);
+        for (auto* c : std::initializer_list<juce::Component*> { &list, &import, &browse, &create, &copy, &store, &erase, &manufacturer, &name, &mode, &viewport, &message }) addAndMakeVisible (c);
         addChildComponent (info);
+        addChildComponent (browser);
         light.addChangeListener (this);
         show (light.getTypes().front()->key);
     }
@@ -557,6 +666,15 @@ struct TypesPage : juce::Component, juce::ListBoxModel, juce::ChangeListener
         list.repaint();
     }
 
+    void load (const juce::Array<juce::File>& files)
+    {
+        juce::StringArray errors;
+        juce::String last;
+        for (auto& f : files)
+            if (const auto r = light.importFixture (f, last); r.failed()) errors.add (f.getFileName() + ": " + r.getErrorMessage());
+        if (last.isNotEmpty()) show (last);
+        message.setText (errors.joinIntoString (" "), juce::dontSendNotification);
+    }
     void edit (const juce::String& m, const juce::String& n, const juce::String& mo, std::vector<Slot> slots)
     {
         key.clear();
@@ -615,7 +733,7 @@ struct TypesPage : juce::Component, juce::ListBoxModel, juce::ChangeListener
         g.setColour (colours::text);
         g.drawText (t.title(), 8, 0, w - 90, h, juce::Justification::centredLeft, true);
         g.setColour (colours::dimText);
-        g.drawText (t.isCustom() ? "eigene" : t.key.startsWith ("gdtf:") ? "GDTF" : "mitgeliefert", w - 88, 0, 80, h, juce::Justification::centredRight);
+        g.drawText (t.isCustom() ? "eigene" : t.key.startsWith ("gdtf:") ? "GDTF" : t.key.startsWith ("ma2:") ? "grandMA2" : "mitgeliefert", w - 88, 0, 80, h, juce::Justification::centredRight);
     }
 
     void resized() override
@@ -623,10 +741,13 @@ struct TypesPage : juce::Component, juce::ListBoxModel, juce::ChangeListener
         auto area = getLocalBounds().reduced (10);
         auto left = area.removeFromLeft (area.getWidth() * 2 / 5);
         area.removeFromLeft (14);
+        browser.setBounds (area);
         auto r = left.removeFromBottom (rowHeight);
         left.removeFromBottom (gap);
-        import.setBounds (r.removeFromLeft (r.getWidth() / 2 - gap / 2));
-        create.setBounds (r.withTrimmedLeft (gap));
+        const int third = (r.getWidth() - 2 * gap) / 3;
+        import.setBounds (r.removeFromLeft (third)); r.removeFromLeft (gap);
+        browse.setBounds (r.removeFromLeft (third)); r.removeFromLeft (gap);
+        create.setBounds (r);
         list.setBounds (left);
         message.setBounds (area.removeFromBottom (22));
         r = area.removeFromBottom (rowHeight);
@@ -647,18 +768,20 @@ struct TypesPage : juce::Component, juce::ListBoxModel, juce::ChangeListener
     {
         g.setColour (colours::dimText);
         g.setFont (uiFont (13.0f));
-        g.drawText (info.isVisible() ? T8 ("Aus GDTF gelesen, nicht bearbeitbar") : T8 ("Ein Eintrag je DMX-Kanal, in der Reihenfolge der Anleitung deiner Lampe: Funktion und Ruhewert (0–255)"), header, juce::Justification::centredLeft, true);
+        g.drawText (info.isVisible() ? T8 ("Aus der importierten Datei gelesen, nicht bearbeitbar") : T8 ("Ein Eintrag je DMX-Kanal, in der Reihenfolge der Anleitung deiner Lampe: Funktion und Ruhewert (0–255)"), header, juce::Justification::centredLeft, true);
     }
 
     LightManager& light;
     juce::ListBox list;
-    juce::TextButton import { "GDTF importieren ..." }, create { "Neue Lampe" }, copy { "Als eigene Lampe kopieren" }, store { "Speichern" }, erase { T8 ("Löschen") };
+    juce::TextButton import { "Datei importieren ..." }, browse { "MA2-Bibliothek ..." }, create { "Neue Lampe" }, copy { "Als eigene Lampe kopieren" }, store { "Speichern" }, erase { T8 ("Löschen") };
     juce::TextEditor manufacturer, name, mode, info;
     SlotList channels;
     juce::Viewport viewport;
     juce::Label message;
     juce::Rectangle<int> header;
     juce::String key;
+    MaBrowser browser;
+    const juce::File maLibrary { findMaLibrary() };
     juce::ScopedMessageBox question;
     std::unique_ptr<juce::FileChooser> chooser;
 };

@@ -59,6 +59,7 @@ set(DJING_CORE_SOURCES
     src/video/NowPlaying.cpp
     src/light/Fixture.cpp
     src/light/Gdtf.cpp
+    src/light/MaFixture.cpp
     src/light/DmxOutput.cpp
     src/light/LightManager.cpp
     src/controllers/Mapping.cpp

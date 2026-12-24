@@ -120,7 +120,7 @@ bool readChannel (const juce::XmlElement& x, const Instances& instances, std::ve
         base.functions.push_back (functions[i].f);
         sets.push_back (functions[i].sets);
     }
-    base.name = base.functions.empty() ? T8 ("Kanal ") + juce::String (base.offsets[0]) : base.functions[0].attribute;
+    base.name = base.functions.empty() ? T8 ("Kanal ") + juce::String (base.offsets[0]) : attributeLabel (base.functions[0].attribute);
     base.open = openValue (base, sets);
 
     const auto geometry = x.getStringAttribute ("Geometry");

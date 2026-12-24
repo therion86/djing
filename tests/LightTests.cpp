@@ -2,6 +2,7 @@
 #include "light/LightManager.h"
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <iostream>
 
 using namespace dj;
 using namespace dj::light;
@@ -102,6 +103,7 @@ struct LightTests : juce::UnitTest
     {
         values();
         gdtfFiles();
+        maFiles();
         packets();
         patch();
         network();
@@ -200,6 +202,65 @@ struct LightTests : juce::UnitTest
         file.deleteFile();
     }
 
+    void maFiles()
+    {
+        beginTest ("grandMA2: Kanaele, Aufloesung, Shutter, Pixel, Blackout");
+        // Nachgebaut nach dem Aufbau echter Exporte: Kopfteil mit Shutter und 16-Bit-Dimmer, zwei RGB-Pixel ohne Dimmerkanal
+        const char* const ma = R"(<?xml version="1.0" encoding="utf-8"?>
+<MA xmlns="http://schemas.malighting.de/grandma2/xml/MA" major_vers="3"><FixtureType name="Prüfkopf" mode="Std"><manufacturer>Test</manufacturer><Modules>
+<Module><ChannelType attribute="PAN" coarse="1" fine="2" default="32768"><ChannelFunction min_dmx_24="0" max_dmx_24="16777215" subattribute="PAN" attribute="PAN"/></ChannelType>
+<ChannelType attribute="SHUTTER" coarse="3"><ChannelFunction min_dmx_24="0" max_dmx_24="2097151" physfrom="0" physto="0" subattribute="SHUTTER"><ChannelSet name="closed" from_dmx="0" to_dmx="31"/></ChannelFunction>
+<ChannelFunction name="Strobe" min_dmx_24="2097152" max_dmx_24="14680063" subattribute="STROBE"><ChannelSet name="Open pulse" from_dmx="40" to_dmx="41"/></ChannelFunction>
+<ChannelFunction min_dmx_24="14680064" max_dmx_24="16777215" subattribute="SHUTTER"><ChannelSet name="open" from_dmx="224" to_dmx="255"/></ChannelFunction></ChannelType>
+<ChannelType attribute="DIM" coarse="4" fine="5"><ChannelFunction min_dmx_24="0" max_dmx_24="16777215" subattribute="DIM"/></ChannelType>
+<ChannelType attribute="EFFECTWHEEL" coarse="6"><ChannelFunction min_dmx_24="0" max_dmx_24="8388607" subattribute="NOFEATURE"/><ChannelFunction min_dmx_24="8388608" max_dmx_24="16777215" subattribute="PRISMA1"/></ChannelType></Module>
+<Module><ChannelType attribute="COLORRGB1" coarse="1" default="255"><ChannelFunction min_dmx_24="0" max_dmx_24="16777215" physfrom="0" physto="1" subattribute="COLORRGB1"/></ChannelType>
+<ChannelType attribute="DIM"><ChannelFunction min_dmx_24="0" max_dmx_24="16777215" subattribute="DIM"/></ChannelType></Module></Modules>
+<Instances><Instance module_index="0" patch="1"/><Instance module_index="1" patch="7"/><Instance module_index="1" patch="8"/></Instances></FixtureType></MA>)";
+        juce::String error;
+        const auto xml = juce::String::fromUTF8 (ma);
+        const auto t = parseMa (xml, error);
+        expect (t != nullptr, error);
+        if (t == nullptr) return;
+        expectEquals (t->title(), juce::String::fromUTF8 ("Test Prüfkopf (Std)"));
+        expectEquals (t->modes[0]->footprint, 8);
+        auto f = makeFixture (t->modes[0]);
+        auto u = rendered (f);
+        expect (u[0] == 0x80 && u[1] == 0 && u[2] == 224 && u[5] == 0);
+        expectEquals ((int) u[6], 0);                                       // Pixel: gedimmt über die Farbe
+        const int dimmer = parameter ("dimmer"), strobe = parameter ("strobe"), prism = parameter ("prism");
+        setParameter (f, dimmer, 1.0);
+        u = rendered (f);
+        expect (u[3] == 255 && u[4] == 255 && u[6] == 255 && u[7] == 255);
+        expect (rendered (f, { 0.5 })[6] == 128 && rendered (f, { 0.5 })[3] == 128);
+        u = rendered (f, { 1.0, true });
+        expect (u[3] == 0 && u[4] == 0 && u[6] == 0 && u[7] == 0);           // Blackout erreicht alle Teile
+        setParameter (f, strobe, 1.0);
+        expect (rendered (f)[2] == 224 && rendered (f, { 1.0, false, true })[2] == 223);
+        setParameter (f, prism, 0.5);
+        expect (rendered (f)[5] > 128);
+        setParameter (f, prism, 0.0);
+        expectEquals ((int) rendered (f)[5], 0);
+
+        beginTest ("grandMA2: CMY, gepackte Datei, falsche Dateien");
+        const auto cmy = parseMa (xml.replace ("physfrom=\"0\" physto=\"1\" subattribute=\"COLORRGB1\"", "physfrom=\"1\" physto=\"0\" subattribute=\"COLORRGB1\""), error);
+        expect (cmy != nullptr && cmy->modes[0]->channels[4].functions[0].attribute == "ColorSub_C");
+        const auto file = juce::File::createTempFile (".xmlp");
+        {
+            juce::FileOutputStream out (file);
+            juce::GZIPCompressorOutputStream zip (out, 6, juce::GZIPCompressorOutputStream::windowBitsGZIP);
+            zip.write ("MA DATA\0\5=\t\3< \0\0\xef\xbb\xbf", 19);
+            zip.write (xml.toRawUTF8(), xml.getNumBytesAsUTF8());
+        }
+        const auto packed = readFixtureFile (file, error);
+        expect (packed != nullptr && packed->key == t->key, error);
+        file.replaceWithText ("kaputt");
+        expect (readFixtureFile (file, error) == nullptr && error.isNotEmpty());
+        file.deleteFile();
+        expect (parseMa ("<GMA3 DataVersion=\"1.9\"/>", error) == nullptr && error.contains ("GDTF"));
+        expect (parseMa ("<MA/>", error) == nullptr);
+    }
+
     void packets()
     {
         beginTest ("Art-Net-Paket");
@@ -286,7 +347,7 @@ struct LightTests : juce::UnitTest
             const auto file = dir.getChildFile ("quelle.gdtf");
             writeGdtf (file, juce::String::fromUTF8 (gdtf));
             juce::String key;
-            expect (m.importGdtf (file, key).wasOk() && m.importGdtf (file, key).wasOk());
+            expect (m.importFixture (file, key).wasOk() && m.importFixture (file, key).wasOk());
             expectEquals (dir.getChildFile ("lampen").getNumberOfChildFiles (juce::File::findFiles, "*.gdtf"), 1);
             expect (m.add (key, "Standard", "Kopf", 1, 3, 100).wasOk());
             m.setInverted (true, true);
@@ -366,3 +427,47 @@ struct LightTests : juce::UnitTest
 };
 
 static LightTests lightTests;
+
+/** Liest alle Fixtures eines Ordners und meldet, was nicht geht: DjingTests --fixtures <Ordner> */
+int runFixtureTool (const juce::File& folder)
+{
+    int ok = 0, failed = 0, noLight = 0, unsafe = 0;
+    std::map<juce::String, int> reasons;
+    const auto start = juce::Time::getMillisecondCounterHiRes();
+    for (const auto& e : juce::RangedDirectoryIterator (folder, true, "*.gdtf;*.xml;*.xmlp", juce::File::findFiles))
+    {
+        juce::String error;
+        const auto t = readFixtureFile (e.getFile(), error);
+        if (t == nullptr)
+        {
+            ++failed;
+            if (reasons[error.upToFirstOccurrenceOf (":", false, false)]++ < 3) std::cout << e.getFile().getFileName() << ": " << error << std::endl;
+            continue;
+        }
+        ++ok;
+        for (auto& m : t->modes)
+        {
+            auto f = makeFixture (m);
+            if (! setParameter (f, 0, 1.0)) ++noLight;
+            for (auto& v : f.values) if (v == 0) v = 1;
+            const auto dark = rendered (f, { 1.0, true });
+            // Nach Blackout darf kein Dimmer- und kein Farbkanal mehr Licht machen.
+            for (auto& c : m->channels)
+                if (! c.functions.empty() && (c.functions[0].attribute == "Dimmer" || c.functions[0].attribute.startsWith ("ColorAdd_")))
+                {
+                    juce::uint32 raw = 0;
+                    for (const int o : c.offsets) raw = (raw << 8) | dark[(size_t) o - 1];
+                    const auto& fn = c.functions[0];
+                    if (raw != (fn.physicalFrom > fn.physicalTo && fn.attribute == "Dimmer" ? fn.to : fn.from))
+                    {
+                        if (++unsafe <= 10) std::cout << "Blackout: " << e.getFile().getFileName() << " " << c.name << " = " << (int) raw << std::endl;
+                        break;
+                    }
+                }
+        }
+    }
+    std::cout << ok << " gelesen, " << failed << " abgelehnt, " << noLight << " Modi ohne Dimmer, " << unsafe << " nicht dunkel, "
+              << juce::String ((juce::Time::getMillisecondCounterHiRes() - start) / juce::jmax (1, ok + failed), 2) << " ms je Datei" << std::endl;
+    for (auto& [r, n] : reasons) std::cout << n << " x " << r << std::endl;
+    return 0;
+}

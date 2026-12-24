@@ -8,6 +8,7 @@ bool writeNumberedVideo (const juce::File&, int frames, unsigned w, unsigned h, 
 int runVideoLoadTool (const juce::StringArray&);
 int runLeakTool (const juce::File&);
 int runFormatTool (const juce::File&);
+int runFixtureTool (const juce::File&);
 
 struct ConsoleRunner : juce::UnitTestRunner
 {
@@ -34,6 +35,8 @@ int main (int argc, char* argv[])
         return runFormatTool (juce::File (juce::String::fromUTF8 (argv[2])));
     if (argc == 3 && juce::String (argv[1]) == "--leaks")            // <Ordner mit musik und videos>
         return runLeakTool (juce::File (juce::String::fromUTF8 (argv[2])));
+    if (argc == 3 && juce::String (argv[1]) == "--fixtures")         // <Ordner mit GDTF- oder MA-Dateien>
+        return runFixtureTool (juce::File (juce::String::fromUTF8 (argv[2])));
     if (argc == 3 && juce::String (argv[1]) == "--library")
         return runLibraryTool (juce::String::fromUTF8 (argv[2]));
     if (const juce::StringArray args (argv + 1, argc - 1); args.contains ("--controllers"))

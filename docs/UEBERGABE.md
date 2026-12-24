@@ -9,7 +9,7 @@ Stand: 24.12.2026, Version 1.1.0.
 ## Stand
 
 - Phasen 1 bis 9 sind umgesetzt. Einzelheiten und offene Hardwareproben stehen in `STATUS.md`.
-- Release-Build: auf dem zweiten PC (RTX 3050 Laptop und Intel Iris Xe) bestehen alle Tests bis auf einen, der auch ohne Phase 9 scheitert: *Titelanzeige: "zu wenige Bilder"*. Mit Zurücklesen des Bildes liegen dort rund 200 ms zwischen zwei Bildern, ohne Zurücklesen läuft das Video mit etwa 30 Bildern/s. Ursache nicht untersucht. Das Paket für 1.1.0 ist noch nicht gebaut.
+- Release-Build: auf dem zweiten PC (RTX 3050 Laptop und Intel Iris Xe) bestehen alle Tests. Einer schwankt, auch ohne Phase 9, und scheiterte in drei von vier vollen Läufen: *Titelanzeige: "zu wenige Bilder"*. In diesen Läufen lagen mit Zurücklesen des Bildes rund 200 ms zwischen zwei Bildern, ohne Zurücklesen lief das Video mit etwa 30 Bildern/s. Ursache nicht untersucht. Das Paket für 1.1.0 ist noch nicht gebaut.
 - **Noch offen aus Phase 8, nur direkt am Haupt-PC ohne Remotedesktop:**
   - 60-Minuten-Belastungsprobe des Pakets wiederholen. Beim ersten Versuch war eine Remotedesktop-Verbindung aktiv, sie verändert Monitore und Ton und bremst das Bild (Pausen bis 15 s). Bis Minute 11 kein Absturz, kein gemeldeter Aussetzer; als Nachweis zählt das nicht. Das Ergebnis gehört in `STATUS.md`, Abschnitt *Belastungstest*.
   - Debug-Tests wiederholen (`scripts\build.ps1 -Config Debug -Test`). Zuletzt scheiterte ein Test mit „zu wenige Bilder“ (Bildrate der Video-Engine), während Belastungsprobe und Remotedesktop liefen. Ob das die Ursache war, ist nicht bestätigt.
