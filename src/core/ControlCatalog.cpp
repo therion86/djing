@@ -130,6 +130,19 @@ void registerAllControls (ControlRegistry& r)
             add (clipId (l - 1, c), prefix + "Clip " + juce::String (c + 1), K::trigger, 6);
     }
 
+    // Licht: Ausgabe und Stroboskop sind beim Start immer aus.
+    add ("light.output", "Licht-Ausgabe", K::toggle, 9);
+    add ("light.master", "Licht-Master", K::continuous, 9, 0.0, 1.0, 1.0);
+    add ("light.blackout", "Licht-Blackout", K::toggle, 9);
+    add ("light.strobe", "Stroboskop der Lampen freigeben", K::toggle, 9);
+    add ("light.highlight", T8 ("Ausgewählte Lampen finden (volles Licht)"), K::toggle, 9);
+    add ("light.next", T8 ("Nächste Lampe wählen"), K::trigger, 9);
+    add ("light.prev", T8 ("Vorige Lampe wählen"), K::trigger, 9);
+    add ("light.all", T8 ("Alle Lampen wählen"), K::trigger, 9);
+    add ("light.reset", T8 ("Ausgewählte Lampen zurücksetzen"), K::trigger, 9);
+    for (int p = 0; p < (int) lightParameters.size(); ++p)
+        add (lightParameterId (p), T8 ("Gewählte Lampen: ") + T8 (lightParameters[(size_t) p].name), K::continuous, 9);
+
     add ("controller.shift", "Shift (Controller)", K::trigger, 4);
     add ("controller.learn", "MIDI Learn", K::toggle, 4);
     add ("library.scroll", T8 ("Bibliothek blättern"), K::stepped, 4, -1.0e6, 1.0e6);
@@ -141,6 +154,7 @@ void registerAllControls (ControlRegistry& r)
     add ("ui.show.effects", "Effekte anzeigen", K::toggle, 1, 0.0, 1.0, 1.0);
     add ("ui.show.library", "Bibliothek anzeigen", K::toggle, 1, 0.0, 1.0, 1.0);
     add ("ui.show.video", "Video-Sektion anzeigen", K::toggle, 1);
+    add ("ui.show.light", "Lichtfenster anzeigen", K::toggle, 9);
     add ("ui.fullscreen", "Vollbild", K::toggle, 1);
     add ("ui.scale", "Skalierung der Bedienelemente", K::continuous, 1, 0.8, 1.5, 1.0);
 }

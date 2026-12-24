@@ -8,6 +8,7 @@ class MusicLibrary;
 class NowPlaying;
 class VideoManager;
 class ControllerManager;
+class LightManager;
 
 /** Was die Oberfläche von Audio-Teil und Bibliothek braucht. */
 struct AudioServices
@@ -19,5 +20,6 @@ struct AudioServices
     NowPlaying& nowPlaying;
     ControllerManager& controllers;
     VideoManager& video;
+    LightManager& light;
 };
 }

@@ -1,4 +1,5 @@
 #include "MainComponent.h"
+#include "LightWindow.h"
 #include "SettingsView.h"
 #include "Theme.h"
 #include "controllers/ControllerManager.h"
@@ -87,6 +88,11 @@ MainComponent::MainComponent (ControlRegistry& r, SettingsManager& s, AudioServi
         settings.set ("layout.videoShare", layout.videoShare);
     };
 
+    const auto showLight = [this] (double v) { if (v >= 0.5) showLightWindow (registry, audio.light, this); else closeLightWindow(); };
+    subscriptions.push_back (registry.subscribe ("ui.show.light", showLight));
+    if (registry.get ("ui.show.light").isOn())      // war beim letzten Mal offen; erst zeigen, wenn das Hauptfenster steht
+        juce::MessageManager::callAsync ([safe = SafePointer<MainComponent> (this), this, showLight] { if (safe != nullptr) showLight (registry.get ("ui.show.light").get()); });
+
     audio.controllers.addChangeListener (this);
     topBar.onOpenSettings = [this] { openSettings(); };
     statusBar.setMessage (settings.getLoadWarning());
@@ -98,6 +104,7 @@ MainComponent::~MainComponent()
 {
     audio.controllers.removeChangeListener (this);
     settingsWindow.deleteAndZero();
+    closeLightWindow();
 }
 
 void MainComponent::showBounds (juce::Component& c, juce::Rectangle<int> r)
@@ -156,8 +163,8 @@ bool MainComponent::keyPressed (const juce::KeyPress& key)
         return true;
     }
 
-    static const char* const ids[] { "ui.fourdecks", "ui.show.mixer", "ui.show.effects", "ui.show.library", "ui.show.video", "nowplaying.on", "video.output" };
-    for (int i = 0; i < 7; ++i)
+    static const char* const ids[] { "ui.fourdecks", "ui.show.mixer", "ui.show.effects", "ui.show.library", "ui.show.video", "nowplaying.on", "video.output", "ui.show.light", "light.blackout" };
+    for (int i = 0; i < 9; ++i)
         if (key == juce::KeyPress ('1' + i, juce::ModifierKeys::ctrlModifier, 0))
         {
             registry.get (ids[i]).toggle();

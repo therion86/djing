@@ -6,7 +6,7 @@ namespace dj
 /**
     Bedient das laufende Programm zufällig, aber wiederholbar: Decks, Regler, Bibliothek, Clips, Mapping, Audiogerät.
     Schreibt jede Minute Speicher, Handles, Aussetzer und Bildrate mit. Nur zusammen mit --data-dir.
-    Material: <Ordner>/musik und <Ordner>/videos. Stroboskop und Master-Lautstärke bleiben unberührt.
+    Material: <Ordner>/musik und <Ordner>/videos. Stroboskop, Licht-Ausgabe und Master-Lautstärke bleiben unberührt.
 */
 class StressTest : private juce::Timer
 {

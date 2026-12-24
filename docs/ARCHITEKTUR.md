@@ -78,6 +78,19 @@ Ein `Mapping` ist ein reiner Datensatz (Ausgänge, Flächen, Masken), der mit de
 - **Bildmodus:** Djing stellt Bildschirme nur vorübergehend um (`CDS_FULLSCREEN`); auch nach einem Absturz gilt wieder die Windows-Einstellung. Der Hauptbildschirm ist ausgenommen.
 - **Editor:** Der Hintergrund ist das vom selben Renderer gerechnete Bild des Ausgangs, nur kleiner.
 
+## Licht
+
+`LightManager` (Message-Thread) besitzt Patch, Lampenbibliothek und Auswahl und übergibt `DmxOutput` nach jeder Änderung eine unveränderliche `LightScene`.
+`DmxOutput` rechnet und sendet auf eigenem Thread mit höchstens 40 Bildern/s. Der Audio-Thread kennt ihn nicht.
+
+- **Wege ins Netz:** Art-Net 4 und sACN (E1.31) selbst geschrieben, je ein Paketformat, daher keine Zusatzbibliothek. Winsock direkt, weil JUCE den Netzwerkanschluss für Multicast nicht wählen lässt.
+- **Sendetakt:** Geänderte Universen sofort, danach drei Wiederholungen (UDP kann Pakete verlieren), dann alle 800 ms.
+- **Sicherheit:** Master, Blackout, Ausgabe und Strobosperre liest der Sende-Thread direkt aus der Registry. Ausgabe und Stroboskop sind beim Start aus. Beim Ausschalten und Beenden dunkelt er ab, ohne Moving Heads zu bewegen; sACN meldet sich ab.
+- **Lampe:** Ein Modus ist eine Liste von Kanälen mit Funktionsbereichen (GDTF-Attribute). Gespeichert ist je Kanal der DMX-Rohwert, erst `render()` rechnet Master, Blackout und Umkehrung ein. Lampen ohne Dimmerkanal dimmt Djing über die Farben.
+- **Strobosperre:** Werte in einem Bereich mit "Strobe" im Attribut werden durch den offenen Shutter ersetzt. Blitzprogramme in Bereichen ohne diese Kennzeichnung (z. B. "Auto") erkennt Djing nicht.
+- **GDTF:** Die Original-Datei liegt im Datenordner unter `lampen/` und wird bei jedem Start gelesen, spätere Verbesserungen am Import gelten daher sofort. Gelesen werden Modi, Kanäle, Pixel (Geometrie-Verweise); nicht 3D-Modelle, Gobo-Bilder, Abhängigkeiten zwischen Kanälen und Modi mit mehreren Startadressen.
+- **Bedienung:** Die Menge der Controls ist fest, die der Lampen nicht. Deshalb wirken `light.sel.*` auf die ausgewählten Lampen; nach einem Wechsel der Auswahl zeigen die Regler die erste Lampe, ohne etwas zu verändern.
+
 ## Threads (Ziel)
 
 | Thread | Darf | Darf nicht |
@@ -85,6 +98,7 @@ Ein `Mapping` ist ein reiner Datensatz (Ausgänge, Flächen, Masken), der mit de
 | Audio (Treiber-Callback) | vorbereitete Puffer mischen, Atomics lesen | Speicher anfordern, sperren, Dateien lesen, Video |
 | Laden/Analyse | dekodieren, BPM, Wellenformen, Datenbank | Audio-Thread blockieren |
 | Video/Render | Audio-Position lesen und folgen, Fenster der Ausgabe | Audio bremsen |
+| Licht | Szene rechnen, Netzwerkpakete senden | Audio oder Oberfläche warten lassen |
 | UI | Registry bedienen | lange Arbeit |
 
 Controller-Eingaben laufen direkt vom Geräte-Thread in die atomaren Werte der ControlRegistry und warten nicht auf die Oberfläche.
@@ -126,5 +140,7 @@ Hintergrund-Threads. Verschobene Dateien erkennt ein Fingerabdruck aus Größe u
 | `src/video` ClipPlayer, VideoCompositor, VideoSync, VideoEngine, VideoManager | Dekoder, Bildmischung, Zeitrechnung, Render-Thread, Verwaltung | vorhanden |
 | `src/video` ProjectionMapping, MappingRenderer | Flächen, Masken und Ausgänge als Daten; Zeichnen auf der Grafikkarte | vorhanden |
 | `src/ui` MappingEditor | Bearbeiten mit der Maus | vorhanden |
+| `src/light` Fixture, Gdtf, DmxOutput, LightManager | Lampenmodell, GDTF-Import, Art-Net/sACN, Patch und Auswahl | vorhanden |
+| `src/ui` LightWindow | Lichtfenster | vorhanden |
 
 Künftige Module werden erst mit ihrer Implementierung angelegt; es gibt keine leeren Platzhalterklassen.

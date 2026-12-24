@@ -1,6 +1,7 @@
 #include "SelfTest.h"
 #include "AppContext.h"
 #include "audio/AudioDecoder.h"
+#include "ui/LightWindow.h"
 #include "ui/MappingEditor.h"
 #include "ui/GridEditor.h"
 #include "ui/MainComponent.h"
@@ -475,6 +476,63 @@ static void checkVideo (AppContext& app, MainComponent& main, const juce::File& 
     savePng (editor, dir.getChildFile ("video-zuordnung.png"));
 }
 
+/** Patch, Bedienung und Ansichten des Lichtfensters. Die Ausgabe bleibt aus, es geht nichts ins Netz. */
+static void checkLight (AppContext& app, const juce::File& dir, juce::StringArray& errors)
+{
+    const auto expect = [&errors] (bool ok, const char* what) { if (! ok) errors.add (juce::String ("Licht: ") + what); };
+    auto& r = app.registry;
+    auto& light = app.light;
+    expect (! r.get ("light.output").isOn() && ! r.get ("light.strobe").isOn(), "Ausgabe oder Stroboskop beim Start an");
+    expect (light.add ("builtin:dsrgbw", T8 ("6 Kanäle"), "PAR", 8, 0, 0).wasOk(), "Lampen anlegen");
+    juce::String key;
+    expect (light.saveCustom (key, "Beispiel", "Moving Head", {}, { { "Pan", 128 }, { "PanFine" }, { "Tilt", 128 }, { "TiltFine" }, { "Dimmer" }, { "Shutter1Strobe", 8 }, { "Color1" }, { "Gobo1" } }).wasOk(), "Eigene Lampe");
+    expect (light.add (key, T8 ("8 Kanäle"), "Kopf", 2, 2, 1).wasOk(), "Eigene Lampe patchen");
+    expect (light.add ("builtin:dimmer", "1 Kanal", "Doppelt", 1, 1, 3).wasOk(), "Doppelte Adresse");
+
+    LightView view (r, light);
+    view.setSize (1060, 700);
+    auto* table = findChild<juce::TableListBox> (view);
+    auto* colour = findChild<juce::Component> (view, [] (auto& c) { return c.getName() == "Farbe"; });
+    auto* position = findChild<juce::Component> (view, [] (auto& c) { return c.getName() == "Position"; });
+    if (table == nullptr || colour == nullptr || position == nullptr) return expect (false, "Bedienelemente nicht gefunden");
+    const auto click = [] (juce::Component& c, float x, float y) { const juce::Point<float> p (x * (float) c.getWidth(), y * (float) c.getHeight()); c.mouseDown (mouseAt (c, p, p)); c.mouseUp (mouseAt (c, p, p)); };
+    const auto settle = [&] { r.dispatchChanges(); pumpMessages (60); r.dispatchChanges(); };
+
+    table->selectRow (8);
+    settle();
+    expect (position->isEnabled() && ! colour->isEnabled(), "Position nur mit Pan/Tilt");
+    click (*position, 0.75f, 0.25f);
+    settle();
+    expect (std::abs (*light::getParameter (light.getFixtures()[8], 8) - 0.75) < 0.02 && std::abs (*light::getParameter (light.getFixtures()[8], 9) - 0.75) < 0.02, "Positionsfeld");
+    expect (light.getFixtures()[9].values[0] == 0x8000, "Nicht gewaehlte Lampe veraendert");
+    checkTree (view, "Lichtfenster", errors);
+    expect (savePng (view, dir.getChildFile ("licht-kopf.png")), "Screenshot");
+
+    table->deselectAllRows();
+    table->selectRangeOfRows (0, 7);
+    settle();
+    expect (light.getSelection().size() == 8, "Mehrfachauswahl");
+    r.get ("light.sel.dimmer").set (0.8);
+    click (*colour, 0.01f, 0.01f);
+    settle();
+    const auto& par = light.getFixtures()[7];
+    expect (par.values[0] == 204 && par.values[2] == 255 && par.values[3] < 30, "Farbfeld");
+    view.setSize (1240, 780);
+    settle();
+    checkTree (view, "Lichtfenster gross", errors);
+    expect (savePng (view, dir.getChildFile ("licht-steuern.png")), "Screenshot");
+    table->selectRow (8);
+    settle();
+    if (auto* button = findChild<juce::TextButton> (view, [] (auto& b) { return b.getButtonText() == T8 ("Hinzufügen"); })) button->onClick();
+    expect (light.getFixtures().size() == 12 && light.getProblem (light.getFixtures().back()).isEmpty(), "Weitere Lampe landet nicht auf einem freien Platz");
+    view.showTab (1);
+    settle();
+    expect (savePng (view, dir.getChildFile ("licht-bibliothek.png")), "Screenshot");
+    view.showTab (2);
+    settle();
+    expect (savePng (view, dir.getChildFile ("licht-verbindung.png")), "Screenshot");
+}
+
 int runUiSelfTest (AppContext& app, const juce::File& dir)
 {
     // Laufzeitfehler sollen den Test abbrechen, nicht auf einen Dialog warten.
@@ -529,6 +587,8 @@ int runUiSelfTest (AppContext& app, const juce::File& dir)
         checkControllers (app, main, dir, errors);
 
         checkVideo (app, main, dir, errors);
+
+        checkLight (app, dir, errors);
 
         GridEditor grid (app.audio, 0);
         if (! savePng (grid, dir.getChildFile ("grid.png")))

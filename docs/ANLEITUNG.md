@@ -48,7 +48,23 @@ In der Video-Sektion **MAP** drücken (oder *Einstellungen → Video → Projekt
 - **Mehrere Projektoren nebeneinander:** unter *Einstellungen → Video* ein breites Videobild wählen (z. B. 3840 x 1080), dann *Mehr → Bild über alle Ausgänge verteilen* mit der tatsächlichen Überlappung.
 - **Presets** speichern alles einschließlich der Monitore. *Nächstes/Voriges Mapping-Preset* lässt sich auf einen Controller legen.
 
+## Licht
+
+Oben *Licht* (Strg+8) öffnet das Lichtfenster. Es bleibt neben dem Hauptfenster offen.
+
+1. **Verbindung:** Protokoll (Art-Net oder sACN), Netzwerkanschluss und IP-Adresse des Nodes eintragen. *Node suchen* findet Art-Net-Geräte, Doppelklick übernimmt die Adresse. *Erstes Universum im Netz* muss zur Einstellung am Node passen.
+2. **Lampenbibliothek:** GDTF-Datei der Lampe importieren (kostenlos nach Anmeldung auf gdtf-share.com) oder *Neue Lampe*: je DMX-Kanal die Funktion aus der Anleitung der Lampe wählen. *Pan fein* und *Tilt fein* sind die zweiten Bytes bei 16 Bit. Bei *Shutter / Strobe* gehört der Wert "offen" in das Feld Ruhewert.
+3. **Steuern & Patch:** Lampe und Modus wählen, Anzahl eintragen, *Hinzufügen*. Leere Adressfelder nehmen den nächsten freien Platz. An der Lampe muss dieselbe Adresse eingestellt sein.
+4. **AUSGABE** einschalten. *Finden* schaltet die gewählten Lampen auf volles Licht.
+
+- Mehrere Lampen mit Strg oder Umschalt wählen; Farbfeld, Positionsfeld und Regler wirken auf alle gewählten. Darunter steht jeder einzelne Kanal.
+- *Übernehmen* ändert Typ, Name und Adresse der gewählten Lampen, mehrere erhalten fortlaufende Adressen.
+- **BLACKOUT** (Strg+9, auch im Hauptfenster) schaltet alles dunkel, auch Nebel. **STROBE FREI** ist beim Start immer aus; erst damit dürfen Lampen blitzen. Eingebaute Automatikprogramme einer Lampe kann Djing nicht sperren. Vorsicht, schnelle Blitze können epileptische Anfälle auslösen.
+- Beim Ausschalten der Ausgabe und beim Beenden werden die Lampen dunkel.
+- Eingestellte Farben und Positionen werden noch nicht gespeichert, das folgt mit Presets und Cues.
+- Regler und Tasten im Lichtfenster sind per *MIDI Learn* belegbar wie im Hauptfenster, Farb- und Positionsfeld über die Regler ROT, GRÜN, BLAU, PAN und TILT.
+
 ## Tastatur
 
-F11 Vollbild · Esc Lernmodus/Vollbild beenden · Strg+1 vier Decks · Strg+2 Mixer · Strg+3 Effekte · Strg+4 Bibliothek · Strg+5 Video · Strg+6 Titelanzeige · Strg+7 Videoausgabe · Strg+F Suche
+F11 Vollbild · Esc Lernmodus/Vollbild beenden · Strg+1 vier Decks · Strg+2 Mixer · Strg+3 Effekte · Strg+4 Bibliothek · Strg+5 Video · Strg+6 Titelanzeige · Strg+7 Videoausgabe · Strg+8 Licht · Strg+9 Licht-Blackout · Strg+F Suche
 

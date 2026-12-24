@@ -12,6 +12,27 @@ Verbindlich ist die Ansicht *Einstellungen → Funktionsstatus*: Sie wird zur La
 | 6 | Video-Engine, Song-Video-Verknüpfung, Clip-Matrix | **fertig**, längerer Live-Einsatz und viele echte Videodateien offen |
 | 7 | Projektionsmapping | **fertig**, auf zwei Monitoren geprüft; Probe mit echten Projektoren offen |
 | 8 | Optimierung, Stabilitäts- und Hardwaretests, Paket | **fertig**, längerer echter Auftritt offen |
+| 9 | Licht: Art-Net, sACN, Patch, Lampenbibliothek mit GDTF | **fertig**, noch an keinem Node und keiner Lampe geprüft |
+
+## Phase 9 im Detail
+
+Funktioniert: Ausgabe über Art-Net (Broadcast oder an eine IP) und sACN (Multicast oder an eine IP) mit bis zu 32 Universen; Wahl des Netzwerkanschlusses; Suche nach Art-Net-Geräten;
+Patch mit automatischer Adressvergabe, Mehrfachauswahl, Warnung bei Überschneidung, Pan/Tilt-Umkehr; Import von GDTF-Dateien; eigene Lampen Kanal für Kanal; acht allgemeine Lampentypen;
+Steuern der gewählten Lampen über Farbfeld, Positionsfeld, 18 Regler und alle Einzelkanäle; Master, Blackout, Strobosperre, *Finden*. Regler und Tasten sind per MIDI Learn belegbar (im Lichtfenster nicht eigens getestet).
+
+| Geprüft (24.12.2026, zweiter PC) | Ergebnis |
+|---|---|
+| Aufbau der Pakete Byte für Byte (Art-Net, sACN) | wie im Test aus den Protokollbeschreibungen abgeleitet |
+| Senden, Blackout, Wiederholung, Abmelden über den eigenen PC (127.0.0.1) | bestanden |
+| Dimmer, 16 Bit, Umkehr, CMY, Strobosperre, GDTF mit Pixeln, defekte Dateien, Neustart | bestanden |
+
+**Nicht geprüft:** grandMA3 4Port Node (auch nicht, ob er auf die Suche antwortet), echte Lampen, echte GDTF-Dateien von Herstellern (nur eine selbst geschriebene Testdatei), Broadcast und Multicast über ein echtes Netz, Belastungstest mit Lichtausgabe.
+
+Grenzen:
+- Eingestellte Werte gelten bis zum Beenden. Presets, Cues und Effekte folgen in Phase 10 und 11.
+- Pixel einer Leiste lassen sich nur einzeln über die Kanalliste, sonst gemeinsam steuern.
+- GDTF-Modi mit mehreren Startadressen werden nicht unterstützt, Djing meldet sie.
+- Eingebaute Blitz- und Automatikprogramme einer Lampe erkennt die Strobosperre nur, wenn der Kanal als Strobe gekennzeichnet ist.
 
 ## Phase 8 im Detail
 
@@ -180,6 +201,7 @@ Liegt die Videoausgabe auf demselben Bildschirm, erscheint der Titel stattdessen
   Laden während der Wiedergabe (ohne Speicheranforderung im Audio-Thread), Analyse, Sync, Loops, Cues, Effekte,
   Controller (MIDI, HID-Berichte, Anlernen, Soft Takeover, LEDs, Jogwheel, Speichern),
   Bibliothek (Import, Neustart, verschobene Dateien, beschädigte Datenbank, 30 000 Tracks, Musikordner, Originaldateien unverändert), Audio-Setups
+- Licht: Berechnung der DMX-Werte, GDTF, Pakete, Patch, Bedienung über die Registry, Senden an den eigenen PC
 - Video: Dekoder auf GPU und CPU mit nummerierten Bildern, Compositor pixelgenau, Zeitrechnung, Engine mit laufendem Audio, Zuordnung und Speichern
 - `DjingTests --write-video <Datei> <Breite> <Höhe> <Bilder/s> <Sekunden>` erzeugt ein Testvideo, `DjingTests --video-load <Songvideo> <Clip> <Monitor[,Monitor] oder -> <Sekunden>` misst die Bildrate unter Last
 - `DjingTests --list-devices` und `DjingTests --device-test <Treiber> <Gerät> [--loopback] [--silent]`: Test am echten Gerät

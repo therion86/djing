@@ -3,6 +3,7 @@
 #include "controllers/ControllerManager.h"
 #include "core/ControlCatalog.h"
 #include "library/MusicLibrary.h"
+#include "light/LightManager.h"
 #include "settings/SettingsManager.h"
 #include "ui/Theme.h"
 #include "video/NowPlaying.h"
@@ -48,8 +49,9 @@ struct AppContext
     NowPlaying nowPlaying { registry, engine, loader, library, settings };
     VideoManager video { registry, engine, loader, library, settings, nowPlaying };
     ControllerManager controllers { registry, engine, loader, settings.getFile().getSiblingFile ("controllers") };
+    LightManager light { registry, settings.getFile().getParentDirectory() };
     AudioDevices devices { engine, registry, settings };    // zuletzt: stoppt den Audio-Callback zuerst
-    AudioServices audio { engine, loader, devices, library, nowPlaying, controllers, video };
+    AudioServices audio { engine, loader, devices, library, nowPlaying, controllers, video, light };
     std::vector<ControlRegistry::Subscription> persistence;
     juce::Array<juce::File> startTracks;    // --track-a bis --track-d
 

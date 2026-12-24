@@ -1,5 +1,6 @@
 #pragma once
 #include "ControlRegistry.h"
+#include <array>
 
 namespace dj
 {
@@ -16,4 +17,12 @@ inline juce::String layerId (int layer, const juce::String& what)  { return "vid
 inline juce::String videoId (int level, const juce::String& what)  { return level == 0 ? "video.song." + what : layerId (level - 1, what); }
 inline juce::String clipId (int layer, int column)                 { return "video.clip." + juce::String (layer + 1) + "." + juce::String (column + 1); }
 inline juce::String deckLetter (int deck)                          { return juce::String::charToString ((juce::juce_wchar) ('A' + deck)); }
+
+/** Bedienwerte für ausgewählte Lampen, alle von 0 bis 1. */
+struct LightParameter { const char* id; const char* name; const char* label; };
+constexpr std::array<LightParameter, 18> lightParameters { {
+    { "dimmer", "Dimmer", "DIMMER" }, { "strobe", "Strobe-Tempo", "STROBE" }, { "red", "Rot", "ROT" }, { "green", "Grün", "GRÜN" }, { "blue", "Blau", "BLAU" }, { "white", "Weiß", "WEISS" },
+    { "amber", "Amber", "AMBER" }, { "uv", "UV", "UV" }, { "pan", "Pan", "PAN" }, { "tilt", "Tilt", "TILT" }, { "zoom", "Zoom", "ZOOM" }, { "focus", "Fokus", "FOKUS" },
+    { "iris", "Iris", "IRIS" }, { "color", "Farbrad", "FARBRAD" }, { "gobo", "Gobo", "GOBO" }, { "prism", "Prisma", "PRISMA" }, { "frost", "Frost", "FROST" }, { "fog", "Nebel", "NEBEL" } } };
+inline juce::String lightParameterId (int index) { return juce::String ("light.sel.") + lightParameters[(size_t) index].id; }
 }

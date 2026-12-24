@@ -1,15 +1,15 @@
 # Übergabe
 
-Stand: 24.12.2026, Version 1.0.0.
+Stand: 24.12.2026, Version 1.1.0.
 
 ## Startprompt für einen neuen Chat
 
-> Lies CLAUDE.md, docs/UEBERGABE.md, docs/STATUS.md und docs/ARCHITEKTUR.md. Baue das Projekt mit `scripts\build.ps1 -Test` und sag mir kurz, ob alles läuft. Danach geht es mit Phase 9 (Licht) weiter: Frag mich zuerst nach meinen Lampen.
+> Lies CLAUDE.md, docs/UEBERGABE.md, docs/STATUS.md und docs/ARCHITEKTUR.md. Baue das Projekt mit `scripts\build.ps1 -Test` und sag mir kurz, ob alles läuft. Danach geht es mit Phase 10 (Gruppen, Presets, Cues, Executoren) weiter.
 
 ## Stand
 
-- Phasen 1 bis 8 sind umgesetzt. Einzelheiten und offene Hardwareproben stehen in `STATUS.md`.
-- Release-Build: alle Unit-Tests und der Oberflächentest bestanden, Paket gebaut.
+- Phasen 1 bis 9 sind umgesetzt. Einzelheiten und offene Hardwareproben stehen in `STATUS.md`.
+- Release-Build: auf dem zweiten PC (RTX 3050 Laptop und Intel Iris Xe) bestehen alle Tests bis auf einen, der auch ohne Phase 9 scheitert: *Titelanzeige: "zu wenige Bilder"*. Mit Zurücklesen des Bildes liegen dort rund 200 ms zwischen zwei Bildern, ohne Zurücklesen läuft das Video mit etwa 30 Bildern/s. Ursache nicht untersucht. Das Paket für 1.1.0 ist noch nicht gebaut.
 - **Noch offen aus Phase 8, nur direkt am Haupt-PC ohne Remotedesktop:**
   - 60-Minuten-Belastungsprobe des Pakets wiederholen. Beim ersten Versuch war eine Remotedesktop-Verbindung aktiv, sie verändert Monitore und Ton und bremst das Bild (Pausen bis 15 s). Bis Minute 11 kein Absturz, kein gemeldeter Aussetzer; als Nachweis zählt das nicht. Das Ergebnis gehört in `STATUS.md`, Abschnitt *Belastungstest*.
   - Debug-Tests wiederholen (`scripts\build.ps1 -Config Debug -Test`). Zuletzt scheiterte ein Test mit „zu wenige Bilder“ (Bildrate der Video-Engine), während Belastungsprobe und Remotedesktop liefen. Ob das die Ursache war, ist nicht bestätigt.
@@ -27,16 +27,18 @@ Vor dem Gerätewechsel immer committen und pushen, am anderen Gerät zuerst pull
 ## Als Nächstes: Lichtsteuerung
 
 Wunsch: „eine art dot2 on pc variante. einfache oberfläche und schöne steuerung“, integriert in Djing.
-Vorhanden: grandMA3 4Port Node, Anschluss über LAN. **Lampen (Hersteller, Modell, Anzahl, DMX-Modus) sind noch nicht bekannt, zuerst erfragen.**
+Vorhanden: grandMA3 4Port Node, Anschluss über LAN. Die Lampen pflegt der Auftraggeber selbst ein, Modelle sind für die Entwicklung nicht nötig.
 
 Vorgeschlagene Aufteilung, vom Auftraggeber noch nicht im Einzelnen bestätigt:
 
 | Phase | Inhalt |
 |---|---|
-| 9 | Ausgabe über Art-Net und sACN, Patch, Gerätebibliothek (GDTF) |
+| 9 | Ausgabe über Art-Net und sACN, Patch, Gerätebibliothek (GDTF) – **umgesetzt** |
 | 10 | Gruppen, Presets, Cues, Executoren |
 | 11 | Effekte im Takt, Licht je Song |
 | 12 | 2D-Bühnenansicht |
+
+**Offene Probe zu Phase 9:** Node und Lampen anschließen, unter *Licht → Verbindung* einrichten, *Finden* drücken. Ergebnis in `STATUS.md` eintragen.
 
 Festlegungen:
 - Art-Net/sACN senden, das MA-eigene Netzprotokoll nicht nachbauen. Der Node muss dafür laut MA-Handbuch in Mode 2 stehen; am Gerät noch nicht geprüft.

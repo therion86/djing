@@ -56,7 +56,7 @@ struct RegistryTests : juce::UnitTest
 
         beginTest ("Nichts gilt ohne ausfuehrendes Modul als fertig");
         for (auto& c : r.all()) expect (! c->isImplemented());
-        expectEquals (r.markImplemented ("ui.*"), 7);
+        expectEquals (r.markImplemented ("ui.*"), 8);
         expect (! r.get ("deck.1.play").isImplemented());
 
         beginTest ("Doppelte und unbekannte IDs werden abgelehnt");

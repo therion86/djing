@@ -80,8 +80,11 @@ public:
         context->library.onMessage = show;
         context->nowPlaying.onMessage = show;
         context->video.onMessage = show;
+        context->light.onMessage = show;
         if (context->library.getWarning().isNotEmpty())
             show (context->library.getWarning());
+        if (context->light.getLoadWarning().isNotEmpty())
+            show (context->light.getLoadWarning());
         context->devices.openSaved();
         for (int i = 0; i < context->startTracks.size(); ++i)
             context->loader.load (i, context->startTracks[i]);
@@ -107,7 +110,7 @@ public:
     void shutdown() override
     {
         if (context != nullptr)
-            context->loader.onMessage = context->devices.onMessage = context->library.onMessage = context->nowPlaying.onMessage = context->video.onMessage = context->controllers.onMessage = nullptr;
+            context->loader.onMessage = context->devices.onMessage = context->library.onMessage = context->nowPlaying.onMessage = context->video.onMessage = context->light.onMessage = context->controllers.onMessage = nullptr;
         stress.reset();
         confirm.reset();
         session.reset();

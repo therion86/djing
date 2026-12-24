@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Djing VERSION 1.0.0 LANGUAGES C CXX)
+project(Djing VERSION 1.1.0 LANGUAGES C CXX)
 
 # Djing wird nie ins System installiert; auch "install" bliebe im Projekt.
 set(CMAKE_INSTALL_PREFIX "${CMAKE_BINARY_DIR}/install" CACHE PATH "" FORCE)
@@ -17,7 +17,7 @@ add_subdirectory(external/juce EXCLUDE_FROM_ALL)
 
 add_library(djing_options INTERFACE)
 target_link_libraries(djing_options INTERFACE juce::juce_audio_devices juce::juce_audio_formats juce::juce_dsp
-    psapi mfplat mfreadwrite mfuuid ole32 propsys shell32 shlwapi winsqlite3 d3d11 dxgi d2d1 dwrite windowscodecs hid setupapi d3dcompiler pdh)
+    psapi mfplat mfreadwrite mfuuid ole32 propsys shell32 shlwapi winsqlite3 d3d11 dxgi d2d1 dwrite windowscodecs hid setupapi d3dcompiler pdh ws2_32 iphlpapi)
 target_include_directories(djing_options SYSTEM INTERFACE
     external/signalsmith-stretch external/signalsmith-linear/include)
 target_compile_options(djing_options INTERFACE /utf-8 /permissive-)
@@ -57,6 +57,10 @@ set(DJING_CORE_SOURCES
     src/video/OutputRenderer.cpp
     src/video/OutputWindow.cpp
     src/video/NowPlaying.cpp
+    src/light/Fixture.cpp
+    src/light/Gdtf.cpp
+    src/light/DmxOutput.cpp
+    src/light/LightManager.cpp
     src/controllers/Mapping.cpp
     src/controllers/HidDevice.cpp
     src/controllers/ControllerProfile.cpp
@@ -84,6 +88,7 @@ target_sources(Djing PRIVATE
     src/ui/VideoDialogs.cpp
     src/ui/VideoPage.cpp
     src/ui/MappingEditor.cpp
+    src/ui/LightWindow.cpp
     src/ui/Bars.cpp
     src/ui/SettingsView.cpp
     src/ui/MainComponent.cpp
@@ -102,7 +107,7 @@ target_link_libraries(Djing PRIVATE djing_options
 
 enable_testing()
 juce_add_console_app(DjingTests PRODUCT_NAME "DjingTests")
-target_sources(DjingTests PRIVATE ${DJING_CORE_SOURCES} tests/TestMain.cpp tests/CoreTests.cpp tests/AudioTests.cpp tests/DjTests.cpp tests/LibraryTests.cpp tests/NowPlayingTests.cpp tests/ControllerTests.cpp tests/VideoTests.cpp tests/VideoEngineTests.cpp tests/MappingTests.cpp tests/DiagnosticTools.cpp tests/DeviceTest.cpp)
+target_sources(DjingTests PRIVATE ${DJING_CORE_SOURCES} tests/TestMain.cpp tests/CoreTests.cpp tests/AudioTests.cpp tests/DjTests.cpp tests/LibraryTests.cpp tests/NowPlayingTests.cpp tests/ControllerTests.cpp tests/VideoTests.cpp tests/VideoEngineTests.cpp tests/MappingTests.cpp tests/LightTests.cpp tests/DiagnosticTools.cpp tests/DeviceTest.cpp)
 target_include_directories(DjingTests PRIVATE src)
 target_link_libraries(DjingTests PRIVATE djing_options
     juce::juce_events juce::juce_graphics
