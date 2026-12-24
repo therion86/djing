@@ -14,7 +14,7 @@ StressTest::StressTest (AppContext& a, const juce::File& folder, double minutes,
       songs (folder.getChildFile ("musik").findChildFiles (juce::File::findFiles, true)), videos (folder.getChildFile ("videos").findChildFiles (juce::File::findFiles, true)),
       startMs (nowMs()), nextMeasure (startMs + 60000.0), lastTick (startMs)
 {
-    const juce::StringArray excluded { "mixer.master", "mixer.booth", "mixer.phones", "video.strobe", "video.output", "video.blackout", "ui.fullscreen", "ui.scale", "nowplaying.on", "controller.learn", "light.output", "light.strobe" };
+    const juce::StringArray excluded { "mixer.master", "mixer.booth", "mixer.phones", "video.strobe", "video.output", "video.blackout", "ui.fullscreen", "ui.scale", "nowplaying.on", "controller.learn", "light.output", "light.strobe", "light.store" };
     for (auto& c : app.registry.all())
         if (c->isImplemented() && ! excluded.contains (c->spec.id))
             controls.push_back (c.get());

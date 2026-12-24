@@ -2,6 +2,7 @@
 #include "AppContext.h"
 #include "audio/AudioDecoder.h"
 #include "ui/LightWindow.h"
+#include "ui/SongLightEditor.h"
 #include "ui/MappingEditor.h"
 #include "ui/GridEditor.h"
 #include "ui/MainComponent.h"
@@ -9,6 +10,7 @@
 #include "ui/VideoDialogs.h"
 #include "video/NowPlaying.h"
 #include "video/VideoManager.h"
+#include <set>
 #include <windows.h>
 #include <crtdbg.h>
 
@@ -498,7 +500,7 @@ static void checkLight (AppContext& app, const juce::File& dir, juce::StringArra
     expect (light.importFixture (maFile, maKey).wasOk() && light.findType (maKey) != nullptr && light.removeType (maKey).wasOk(), "MA-Import");
 
     LightView view (r, light);
-    view.setSize (1060, 700);
+    view.setSize (1060, 736);
     auto* table = findChild<juce::TableListBox> (view);
     auto* colour = findChild<juce::Component> (view, [] (auto& c) { return c.getName() == "Farbe"; });
     auto* position = findChild<juce::Component> (view, [] (auto& c) { return c.getName() == "Position"; });
@@ -525,7 +527,7 @@ static void checkLight (AppContext& app, const juce::File& dir, juce::StringArra
     settle();
     const auto& par = light.getFixtures()[7];
     expect (par.values[0] == 204 && par.values[2] == 255 && par.values[3] < 30, "Farbfeld");
-    view.setSize (1240, 780);
+    view.setSize (1240, 816);
     settle();
     checkTree (view, "Lichtfenster gross", errors);
     expect (savePng (view, dir.getChildFile ("licht-steuern.png")), "Screenshot");
@@ -533,7 +535,7 @@ static void checkLight (AppContext& app, const juce::File& dir, juce::StringArra
     settle();
     if (auto* button = findChild<juce::TextButton> (view, [] (auto& b) { return b.getButtonText() == T8 ("Hinzufügen"); })) button->onClick();
     expect (light.getFixtures().size() == 12 && light.getProblem (light.getFixtures().back()).isEmpty(), "Weitere Lampe landet nicht auf einem freien Platz");
-    view.showTab (1);
+    view.showTab (3);
     settle();
     expect (savePng (view, dir.getChildFile ("licht-bibliothek.png")), "Screenshot");
     // Mit installierter grandMA2 onPC deren echte Bibliothek, sonst bleibt die Taste aus
@@ -550,9 +552,159 @@ static void checkLight (AppContext& app, const juce::File& dir, juce::StringArra
         settle();
         expect (savePng (view, dir.getChildFile ("licht-ma-bibliothek.png")), "Screenshot");
     }
-    view.showTab (2);
+    view.showTab (4);
     settle();
     expect (savePng (view, dir.getChildFile ("licht-verbindung.png")), "Screenshot");
+
+    // Show: über die echten Tasten speichern, abrufen, starten
+    view.showTab (1);
+    settle();
+    const auto button = [&] (const juce::String& text, int skip = 0) { return findChild<juce::TextButton> (view, [&text, skip] (auto& b) mutable { return b.getButtonText() == text && b.isVisible() && skip-- == 0; }); };
+    const auto press = [&] (const juce::String& id) { r.get (id).set (1.0); settle(); r.get (id).set (0.0); settle(); };
+    const auto store = [&] (const juce::String& id) { r.get ("light.store").set (1.0); settle(); press (id); };
+    std::vector<int> pars;
+    for (int i = 0; i < 8; ++i) pars.push_back (light.getFixtures()[(size_t) i].id);
+    light.select (pars);
+    store ("light.group.1");
+    light.renameGroup (0, "PARs");
+    const std::array<std::pair<const char*, std::array<double, 3>>, 5> palette { { { "Rot", { 1, 0, 0 } }, { "Amber", { 1, 0.5, 0 } }, { "Gruen", { 0, 1, 0 } }, { "Cyan", { 0, 1, 1 } }, { "Magenta", { 1, 0, 1 } } } };
+    r.get ("light.store.kind").set (2.0);
+    for (int i = 0; i < 5; ++i)
+    {
+        for (int c = 0; c < 3; ++c) r.get (lightParameterId (2 + c)).set (palette[(size_t) i].second[(size_t) c]);
+        settle();
+        store (lightSlotId ("preset", i));
+        light.renamePreset (i, i == 2 ? T8 ("Grün") : juce::String (palette[(size_t) i].first));
+    }
+    r.get ("light.sel.dimmer").set (1.0);
+    settle();
+    for (int i = 0; i < 5; ++i)
+    {
+        press (lightSlotId ("preset", i));
+        store ("light.exec.1.go");
+        light.editCue (0, i, light.getPreset (i).name, 0.3, 1.5);
+    }
+    light.editExecutor (0, "Farbwechsel", 1.0, true);
+    if (auto* list = findChild<juce::TableListBox> (view)) list->selectRow (1);
+    settle();
+    auto* cueField = findChild<juce::TextEditor> (view, [&] (auto& e) { return e.getText() == light.getPreset (1).name; });
+    if (cueField == nullptr) return expect (false, "Cue-Feld fehlt");
+    cueField->setText ("Geaendert", false);      // mitten im Tippen auf einen anderen Executor und zurück
+    for (const auto* target : { "2  leer", "1  Farbwechsel" })
+        if (auto* strip = findChild<juce::Component> (view, [target] (auto& c) { return c.getName() == target; })) click (*strip, 0.5f, 0.05f);
+        else expect (false, "Executor nicht gefunden");
+    expect (light.getExecutor (0).cues[1].name == "Geaendert" && light.getExecutor (0).cues[0].name == light.getPreset (0).name, "Eingabe landet im falschen Cue");
+    light.editCue (0, 1, light.getPreset (1).name, 0.3, 1.5);
+    expect (light.getExecutor (0).cues.size() == 5, "Cues ueber die Tasten speichern");
+    press ("light.clear");
+    r.get ("light.store").set (1.0);
+    settle();
+    expect (button ("+ CUE") != nullptr, "Speichern zeigt die Ziele nicht an");
+    light.select ({ pars[0], pars[1] });
+    checkTree (view, "Show", errors);
+    expect (savePng (view, dir.getChildFile ("licht-show-speichern.png")), "Screenshot");
+    click (*findChild<juce::Component> (view, [] (auto& c) { return dynamic_cast<BoundButton*> (&c) != nullptr && c.getName() == "PARs"; }), 0.5f, 0.5f);
+    settle();
+    expect (! r.get ("light.store").isOn(), "Speichern bleibt an");
+    const auto answer = [&] (const juce::String& text)
+    {
+        auto* dialog = juce::ModalComponentManager::getInstance()->getModalComponent (0);
+        auto* choice = dialog != nullptr ? findChild<juce::TextButton> (*dialog, [&text] (auto& b) { return b.getButtonText() == text; }) : nullptr;
+        if (choice == nullptr) return expect (false, "Rueckfrage fehlt");
+        choice->triggerClick();
+        pumpMessages (200);
+        settle();
+    };
+    expect (light.getGroup (0).ids.size() == 8, "Ueberschrieben ohne Rueckfrage");
+    answer ("Abbrechen");
+    expect (light.getGroup (0).ids.size() == 8, "Abbrechen ueberschreibt");
+    light.select ({ pars[0], pars[1] });
+    store ("light.group.1");
+    answer (T8 ("Überschreiben"));
+    expect (light.getGroup (0).ids.size() == 2 && light.getGroup (0).name == "PARs", "Ueberschreiben nach Rueckfrage");
+    light.select (pars);
+    light.storeGroup (0, true);
+    press ("light.group.1");
+    if (auto* go = button ("GO")) click (*go, 0.5f, 0.5f);
+    settle();
+    expect (light.isRunning (0), "GO startet nicht");
+    pumpMessages (500);
+    settle();
+    expect (light.getFixtures()[0].values[0] == 255 && light.getFixtures()[0].values[2] == 255, "Cue nach dem Fade nicht erreicht");
+    pumpMessages (1700);
+    settle();
+    expect (light.getExecutor (0).current > 0, "Folge laeuft nicht weiter");
+    view.setSize (1060, 736);
+    settle();
+    checkTree (view, "Show klein", errors);
+    expect (savePng (view, dir.getChildFile ("licht-show-klein.png")), "Screenshot");
+    view.setSize (1240, 816);
+    settle();
+    expect (savePng (view, dir.getChildFile ("licht-show.png")), "Screenshot");
+    press ("light.exec.1.off");
+    pumpMessages (1300);
+    settle();
+    expect (! light.isRunning (0) && light.getFixtures()[0].values[0] == 0, "Aus");
+
+    // Phaser: Vorgabe über die Show-Seite starten, auf der Phaser-Seite ansehen und ändern
+    light.select (pars);
+    r.get ("light.sel.dimmer").set (1.0);
+    settle();
+    press ("light.phaser.9");
+    expect (light.isPhaserOn (8), "Regenbogen startet nicht");
+    std::set<juce::uint32> reds;
+    for (int i = 0; i < 12; ++i) { pumpMessages (120); reds.insert (light.getFixtures()[0].values[2]); }
+    expect (reds.size() > 4, "Regenbogen steht still");
+    expect (savePng (view, dir.getChildFile ("licht-show.png")), "Screenshot");
+    view.showTab (2);
+    settle();
+    auto* pool = findChild<juce::ListBox> (view);
+    if (pool == nullptr) return expect (false, "Phaserliste fehlt");
+    for (const int i : { 12, 8 })
+    {
+        pool->selectRow (i);
+        settle();
+        checkTree (view, "Phaser " + juce::String (i + 1), errors);
+        expect (savePng (view, dir.getChildFile ("licht-phaser-" + juce::String (i + 1) + ".png")), "Screenshot");
+    }
+    if (auto* add = button ("+")) { add->onClick(); settle(); }
+    expect (light.getPhaser (8).steps.size() == 7, "Schritt anhaengen");
+    if (auto* choice = findChild<juce::ComboBox> (view, [] (auto& c) { return c.getText() == T8 ("vorwärts"); })) choice->setSelectedId (2, juce::sendNotificationSync);
+    settle();
+    expect (light.getPhaser (8).direction == light::Direction::backward && light.isPhaserOn (8), "Richtung aendern");
+    if (auto* slider = findChild<juce::Slider> (view, [] (auto& s) { return s.isEnabled() && s.getMaximum() > 719.0; })) slider->setValue (90.0, juce::sendNotificationSync);
+    settle();
+    expect (std::abs (light.getPhaser (8).spread - 0.25) < 0.001, "Phase aendern");
+    if (auto* b = button ("Kopieren")) { b->onClick(); settle(); }
+    expect (light.getPhaser (16).name == "Regenbogen Kopie" && pool->getSelectedRow() == 16, "Phaser kopieren");
+    pool->selectRow (20);
+    settle();
+    checkTree (view, "Phaser leer", errors);
+    view.setSize (1060, 736);
+    pool->selectRow (3);
+    settle();
+    checkTree (view, "Phaser klein", errors);
+    expect (savePng (view, dir.getChildFile ("licht-phaser-klein.png")), "Screenshot");
+    press ("light.clear");
+
+    if (const auto track = app.loader.getTrack (0); track != nullptr && track->libraryId != 0)
+    {
+        const auto id = track->libraryId;
+        SongLightEditor editor (app.audio, id);
+        auto* addLight = findChild<juce::TextButton> (editor, [] (auto& b) { return b.getButtonText().startsWith ("Einsatz"); });
+        if (addLight == nullptr) return expect (false, "Songlicht");
+        addLight->onClick();
+        addLight->onClick();
+        if (auto* s = findChild<juce::Slider> (editor)) s->setValue (12.5, juce::sendNotificationSync);
+        settle();
+        const auto lights = app.library.getLights (id);
+        expect (lights.size() == 2 && std::abs (lights.back().offset - 12.5) < 0.001 && lights.back().cue == light.getExecutor (0).cues[0].id, "Songlicht speichern");
+        checkTree (editor, "Songlicht", errors);
+        expect (savePng (editor, dir.getChildFile ("licht-song.png")), "Screenshot");
+        app.library.setLights (id, {});
+        expect (app.library.getLights (id).empty(), "Songlicht loeschen");
+    }
+    else expect (false, "Kein Track fuer das Songlicht geladen");
 }
 
 int runUiSelfTest (AppContext& app, const juce::File& dir)
@@ -635,7 +787,7 @@ int runUiSelfTest (AppContext& app, const juce::File& dir)
     if (! savePng (view, dir.getChildFile ("einstellungen-audio.png")))
         errors.add ("Screenshot der Einstellungen fehlgeschlagen");
 
-    view.showTab (2);
+    view.showTab (3);
     if (app.library.addFolder (dir).failed())
         errors.add ("Musikordner laesst sich nicht hinzufuegen");
     for (const auto end = juce::Time::getMillisecondCounter() + 20000; app.library.isChecking() && juce::Time::getMillisecondCounter() < end;)
@@ -647,7 +799,7 @@ int runUiSelfTest (AppContext& app, const juce::File& dir)
     if (! savePng (view, dir.getChildFile ("einstellungen-bibliothek.png")))
         errors.add ("Screenshot der Einstellungen fehlgeschlagen");
 
-    view.showTab (3);
+    view.showTab (4);
     if (! savePng (view, dir.getChildFile ("einstellungen-titelanzeige.png")))
         errors.add ("Screenshot der Einstellungen fehlgeschlagen");
 

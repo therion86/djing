@@ -76,8 +76,12 @@ void Mode::finish()
 {
     footprint = 0;
     hasDimmer = hasColour = hasSoftDimmer = false;
+    std::map<juce::String, int> used;
     for (auto& c : channels)
     {
+        const auto base = c.functions.empty() || c.functions[0].attribute.isEmpty() ? "Kanal" + juce::String (c.offsets.empty() ? 0 : c.offsets[0]) : c.functions[0].attribute;
+        const int n = ++used[base];
+        c.key = n > 1 ? base + "#" + juce::String (n) : base;
         for (const int o : c.offsets) footprint = juce::jmax (footprint, o);
         for (auto& f : c.functions)
         {
@@ -237,6 +241,71 @@ void Fixture::reset()
     virtualDimmer = 0.0;
     if (mode != nullptr)
         for (auto& c : mode->channels) values.push_back (c.open);
+    touched.assign (values.size(), {});
+    dimmerTouched = {};
+}
+
+void Fixture::release()
+{
+    for (auto& t : touched) t = {};
+    dimmerTouched = {};
+}
+
+void Fixture::touch (const std::vector<int>& channels, int preset)
+{
+    for (const int i : channels)
+        if (i < 0) dimmerTouched = Touch { Touch::hand, preset, {}, nullptr, 0.0 };
+        else if (i < (int) touched.size()) touched[(size_t) i] = Touch { Touch::hand, preset, {}, nullptr, 0.0 };
+}
+
+bool Fixture::isTouched() const
+{
+    return dimmerTouched.state == Touch::hand || std::any_of (touched.begin(), touched.end(), [] (auto& t) { return t.state == Touch::hand; });
+}
+
+bool Fixture::isAnimated() const
+{
+    return dimmerTouched.wave != nullptr || std::any_of (touched.begin(), touched.end(), [] (auto& t) { return t.wave != nullptr; });
+}
+
+bool fades (const juce::String& a)
+{
+    for (auto* prefix : { "Dimmer", "ColorAdd_", "ColorSub_", "ColorRGB_", "CTO", "CTC", "CTB" })
+        if (a.startsWith (prefix)) return true;
+    for (auto* exact : { "Pan", "Tilt", "Zoom", "Focus1", "Focus2", "Iris" })
+        if (a == exact) return true;
+    return false;
+}
+
+bool isDimmerValue (const Channel& c, juce::uint32 raw)
+{
+    const auto* d = c.find ({ "Dimmer" });
+    return d != nullptr && raw >= d->from && raw <= d->to;
+}
+double dimmerLevel (const Channel& c, juce::uint32 raw)
+{
+    const auto* d = c.find ({ "Dimmer" });
+    return d != nullptr ? level (*d, raw) : 0.0;
+}
+juce::uint32 dimmerRaw (const Channel& c, double v)
+{
+    const auto* d = c.find ({ "Dimmer" });
+    return d != nullptr ? atLevel (*d, v) : 0u;
+}
+
+std::vector<int> channelsFor (const Fixture& f, int p)
+{
+    std::vector<int> result;
+    if (f.mode == nullptr || ! juce::isPositiveAndBelow (p, (int) lightParameters.size())) return result;
+    if (p == dimmerParameter && f.mode->hasSoftDimmer) result.push_back (-1);
+    const auto& a = parameterAttributes()[(size_t) p];
+    for (const bool inverse : { false, true })
+    {
+        for (size_t i = 0; i < f.mode->channels.size(); ++i)
+            if (const auto& c = f.mode->channels[i]; (p == strobeParameter ? c.findStrobe() : c.find (inverse ? a.inverse : a.direct)) != nullptr) result.push_back ((int) i);
+        if (! result.empty()) break;
+    }
+    return result;
 }
 
 bool supports (const Fixture& f, int p) { return getParameter (f, p).has_value(); }

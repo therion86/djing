@@ -1,8 +1,15 @@
 #include "core/ControlCatalog.h"
-#include "light/LightManager.h"
+#include "light/LightSync.h"
+#include "audio/TrackLoader.h"
+#include "library/DatabaseManager.h"
+#include "library/MusicLibrary.h"
+#include "video/NowPlaying.h"
+#include "Rig.h"
+#include <juce_audio_formats/juce_audio_formats.h>
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <iostream>
+#include <set>
 
 using namespace dj;
 using namespace dj::light;
@@ -106,6 +113,10 @@ struct LightTests : juce::UnitTest
         maFiles();
         packets();
         patch();
+        show();
+        phasers();
+        withMusic();
+        fadeOnWire();
         network();
     }
 
@@ -374,6 +385,634 @@ struct LightTests : juce::UnitTest
             expect (m.getFixtures()[4].mode == nullptr && m.getProblem (m.getFixtures()[4]).isNotEmpty());
         }
         dir.deleteRecursively();
+    }
+
+    void show()
+    {
+        const auto dir = juce::File::createTempFile ("licht-show");
+        ControlRegistry r;
+        registerAllControls (r);
+        double now = 1000.0;
+        const auto press = [&r] (const juce::String& id) { r.get (id).set (1.0); r.dispatchChanges(); r.get (id).set (0.0); r.dispatchChanges(); r.dispatchChanges(); };
+        const auto set = [&r] (const juce::String& id, double v) { r.get (id).set (v); r.dispatchChanges(); r.dispatchChanges(); };
+        const int pan = parameter ("pan");
+        juce::String headKey;
+        {
+            LightManager m (r, dir);
+            m.clock = [&now] { return now; };
+            juce::String hint;
+            m.onMessage = [&hint] (const juce::String& t) { hint = t; };
+            const auto at = [&] (double ms) { now = ms; m.advance(); r.dispatchChanges(); };
+            const auto store = [&] (const juce::String& id) { r.get ("light.store").set (1.0); press (id); };
+            const auto raw = [&m] (int lamp, int channel) { return (int) m.getFixtures()[(size_t) lamp].values[(size_t) channel]; };
+            expect (m.add ("builtin:drgb", juce::String::fromUTF8 ("4 Kanäle"), "PAR", 3, 0, 0).wasOk());                    // 0-2: Dimmer, R, G, B
+            expect (m.add ("builtin:rgb", juce::String::fromUTF8 ("3 Kanäle"), "Leiste", 1, 0, 0).wasOk());                  // 3: ohne Dimmer
+            expect (m.saveCustom (headKey, "Test", "Kopf", {}, { { "Dimmer" }, { "Pan", 128 }, { "PanFine" }, { "Tilt", 128 }, { "Gobo1" } }).wasOk());
+            expect (m.add (headKey, juce::String::fromUTF8 ("5 Kanäle"), "Kopf", 1, 0, 0).wasOk());                          // 4
+            std::vector<int> id;
+            for (auto& f : m.getFixtures()) id.push_back (f.id);
+
+            beginTest ("Gruppen und Presets speichern und abrufen");
+            m.select ({ id[2], id[0] });
+            store ("light.group.1");
+            expect (! r.get ("light.store").isOn() && m.getGroup (0).ids == std::vector<int> { id[2], id[0] });
+            m.select ({ id[1] });
+            store ("light.group.1");                                        // belegt und niemand da, der gefragt werden kann
+            expect (m.getGroup (0).ids.size() == 2 && hint.isNotEmpty());
+            store ("light.preset.1");
+            expect (m.getPreset (0).isEmpty());                             // nichts eingestellt
+            press ("light.group.1");
+            expect (m.getSelection() == std::vector<int> { id[2], id[0] });
+            set ("light.sel.dimmer", 1.0);
+            set ("light.sel.red", 1.0);
+            set ("light.store.kind", 2.0);
+            store ("light.preset.1");
+            expect (categoryOf (m.getPreset (0).look) == Category::colour && m.getPreset (0).look.at (id[0]).size() == 3);
+            expect (m.getColour (m.getPreset (0)) == juce::Colour (0xffff0000));
+            press ("light.clear");
+            expect (m.countTouched() == 0 && raw (0, 1) == 0);
+            m.select ({ id[0], id[1], id[3], id[4] });
+            press ("light.preset.1");
+            expect (raw (0, 1) == 255 && raw (1, 1) == 255 && raw (3, 0) == 255 && raw (0, 0) == 0);        // auch andere Lampen und Bauarten
+            expect (! m.getFixtures()[4].isTouched());                      // der Kopf hat keine Farbe
+
+            beginTest ("Cue mit Ueberblendung, Handwerte gehen vor");
+            press ("light.clear");
+            m.select ({ id[0], id[2] });
+            press ("light.preset.1");
+            set ("light.sel.dimmer", 1.0);
+            store ("light.exec.1.go");
+            expectEquals ((int) m.getExecutor (0).cues.size(), 1);
+            expect (m.editCue (0, 0, "Rot", 2.0, -1.0).wasOk());
+            expectEquals (m.getExecutor (0).cues[0].look.at (id[0]).at ("ColorAdd_R").preset, 1);
+            press ("light.clear");
+            press ("light.exec.1.go");
+            expect (m.isRunning (0) && raw (0, 0) == 0);
+            at (2000.0);
+            expectEquals (raw (0, 0), 128);
+            expectEquals (raw (0, 1), 128);
+            expect (r.get ("light.sel.dimmer").get() > 0.45);   // Regler zeigen, was die Lampe tut
+            at (3000.0);
+            expect (raw (0, 0) == 255 && raw (1, 0) == 0);
+            set ("light.exec.1.fader", 0.5);
+            expect (raw (0, 0) == 128 && raw (0, 1) == 255);                // der Fader dimmt nur
+            m.select ({ id[0] });
+            set ("light.sel.dimmer", 0.2);
+            expect (raw (0, 0) == 51 && raw (2, 0) == 128);
+            press ("light.reset");
+            expectEquals (raw (0, 0), 128);
+            set ("light.exec.1.fader", 1.0);
+
+            beginTest ("Geaendertes Preset aendert Cues und laufendes Licht");
+            m.select ({ id[0], id[2] });
+            set ("light.sel.red", 0.0);
+            set ("light.sel.blue", 1.0);
+            expect (m.storePreset (0, Category::colour, false).failed() && m.storePreset (0, Category::colour, true).wasOk());
+            press ("light.clear");
+            expect (raw (0, 1) == 0 && raw (0, 3) == 255 && raw (0, 0) == 255);
+
+            beginTest ("Zweiter Cue baut auf dem ersten auf, danach Aus");
+            m.select ({ id[0] });
+            set ("light.sel.dimmer", 0.0);
+            set ("light.sel.dimmer", 0.4);
+            store ("light.exec.1.go");
+            expect (m.editCue (0, 1, {}, 0.0, -1.0).wasOk());
+            press ("light.clear");
+            press ("light.exec.1.go");
+            expect (raw (0, 0) == 102 && raw (0, 3) == 255 && raw (2, 0) == 255);
+            press ("light.exec.1.back");
+            at (now + 2000.0);
+            expect (raw (0, 0) == 255 && m.getExecutor (0).current == 0);
+            press ("light.exec.1.off");                                     // 1 s
+            at (now + 500.0);
+            expect (raw (0, 0) == 128 && raw (0, 3) == 255);                // Farbe hält, bis es dunkel ist
+            at (now + 600.0);
+            expect (raw (0, 0) == 0 && raw (0, 3) == 0 && ! m.isRunning (0));
+
+            beginTest ("Zwei Executoren: hellster Dimmer, letzte Farbe; Flash");
+            m.select ({ id[0] });
+            set ("light.sel.dimmer", 0.5);
+            set ("light.sel.green", 1.0);
+            store ("light.exec.2.go");
+            m.editCue (1, 0, {}, 0.0, -1.0);
+            m.editCue (0, 0, {}, 0.0, -1.0);
+            press ("light.clear");
+            press ("light.exec.1.go");
+            press ("light.exec.2.go");
+            expect (raw (0, 0) == 255 && raw (0, 2) == 255 && raw (0, 3) == 0);
+            press ("light.exec.1.off");
+            at (now + 1100.0);
+            expect (raw (0, 0) == 128 && raw (0, 2) == 255);
+            press ("light.exec.2.off");
+            at (now + 1100.0);
+            set ("light.exec.1.fader", 0.0);
+            r.get ("light.exec.1.flash").set (1.0);
+            r.dispatchChanges();
+            expect (raw (0, 0) == 255 && m.isRunning (0));
+            r.get ("light.exec.1.flash").set (0.0);
+            r.dispatchChanges();
+            expect (raw (0, 0) == 0 && ! m.isRunning (0));
+            set ("light.exec.1.fader", 1.0);
+
+            beginTest ("Bewegung blendet, Gobo springt, Folge laeuft von selbst");
+            m.select ({ id[4] });
+            set ("light.sel.dimmer", 1.0);
+            set ("light.sel.pan", 0.0);
+            set ("light.sel.gobo", 0.2);
+            store ("light.exec.3.go");
+            set ("light.sel.pan", 1.0);
+            set ("light.sel.gobo", 0.8);
+            store ("light.exec.3.go");
+            expect (m.editCue (2, 0, "Links", 0.0, 0.0).wasOk());
+            expect (m.getExecutor (2).cues[0].follow >= 0.2);               // schneller waere ein Stroboskop
+            m.editCue (2, 0, "Links", 0.0, 1.0);
+            m.editCue (2, 1, "Rechts", 1.0, 1.0);
+            press ("light.clear");
+            press ("light.exec.3.go");
+            expect (raw (4, 1) == 0 && raw (4, 3) == 51);
+            const double start = now;
+            at (start + 1000.0);
+            expectEquals (m.getExecutor (2).current, 1);
+            at (start + 1500.0);
+            expect (std::abs (*getParameter (m.getFixtures()[4], pan) - 0.5) < 0.01 && raw (4, 3) == 204);
+            at (start + 1950.0);
+            at (start + 2010.0);
+            expect (juce::exactlyEqual (*getParameter (m.getFixtures()[4], pan), 1.0));      // Endstand auch, während die Folge wartet
+            at (start + 3000.0);                                            // 1 s Fade und 1 s Pause: wieder von vorn
+            expectEquals (m.getExecutor (2).current, 0);
+            press ("light.exec.3.off");
+            at (now + 1100.0);
+
+            beginTest ("Cues ordnen, laden, loeschen");
+            m.moveCue (0, 0, 1);
+            expect (m.getExecutor (0).cues[1].name == "Rot");
+            m.moveCue (0, 1, -1);
+            m.loadCue (0, 1);
+            expect (m.countTouched() == 2 && raw (0, 0) == 102 && raw (2, 0) == 255);
+            press ("light.clear");
+            m.renameGroup (0, "Vorn");
+            m.editExecutor (2, "Kopf", 3.0, false);
+
+            beginTest ("Neuer Lampenmodus behaelt Cues, entfernte Lampen verschwinden");
+            auto slots = m.findType (headKey)->slots;
+            slots.insert (slots.begin(), Slot { "Shutter1Strobe", 8 });
+            expect (m.saveCustom (headKey, "Test", "Kopf", {}, slots).wasOk());
+            press ("light.exec.3.go");
+            expect (raw (4, 0) == 8 && raw (4, 1) == 255 && raw (4, 2) == 0);
+            m.select ({ id[2] });
+            m.removeSelected();
+            expect (m.getGroup (0).ids == std::vector<int> { id[0] } && ! m.getExecutor (0).cues[0].look.contains (id[2]));
+            expect (raw (3, 0) == 8 && raw (3, 1) == 255);                  // laufender Executor folgt dem neuen Patch
+        }
+        beginTest ("Show uebersteht den Neustart, nichts laeuft von selbst los");
+        {
+            LightManager m (r, dir);
+            expect (m.getGroup (0).name == "Vorn" && ! m.getPreset (0).isEmpty() && m.getPreset (1).isEmpty());
+            const auto& e = m.getExecutor (2);
+            expect (e.name == "Kopf" && ! e.loop && e.cues.size() == 2 && juce::exactlyEqual (e.offFade, 3.0));
+            if (e.cues.size() == 2) expect (e.cues[1].name == "Rechts" && juce::exactlyEqual (e.cues[1].fade, 1.0) && juce::exactlyEqual (e.cues[1].follow, 1.0));
+            expect (m.getExecutor (0).cues.size() == 2 && m.getExecutor (0).cues[0].look.begin()->second.at ("ColorAdd_B").preset == 1 && m.getExecutor (0).cues[1].follow < 0.0);
+            for (int i = 0; i < numLightExecutors; ++i) expect (! m.isRunning (i));
+            m.clearPreset (0);
+            expect (m.getExecutor (0).cues[0].look.begin()->second.at ("ColorAdd_B").preset == 0 && m.getExecutor (0).cues[0].look.begin()->second.at ("ColorAdd_B").value > 0.99);
+            m.removeCue (0, 0);
+            m.removeCue (0, 0);
+            expect (m.getExecutor (0).cues.empty());
+        }
+        dir.deleteRecursively();
+    }
+
+    void phasers()
+    {
+        const auto near_ = [this] (double a, double b, double tolerance = 0.01) { expect (std::abs (a - b) <= tolerance, juce::String (a, 4) + " statt " + juce::String (b, 4)); };
+        const auto single = [] (Phaser p, int index, int count, double beats, bool strobe = true, double bpm = 120.0)
+        {
+            p.tidy();
+            const auto f = fromSlots ({ { "Dimmer" } });
+            const auto w = makeWave (f, 0, p, { 1, index, count });
+            return w->at ({ beats, bpm, strobe });
+        };
+        beginTest ("Phaser: Schritte, Uebergang, Breite, Kurven");
+        Phaser p;
+        p.beats = 4.0;
+        p.spread = 0.0;
+        p.curve = Curve::linear;
+        p.steps = { { { { 0, 1.0 } }, 1.0, 0.0 }, { { { 0, 0.0 } }, 3.0, 0.5 } };
+        near_ (single (p, 0, 1, 0.5), 1.0);
+        near_ (single (p, 0, 1, 1.75), 0.5);            // Mitte des Übergangs: 1,5 von 3 Schlägen
+        near_ (single (p, 0, 1, 3.0), 0.0);
+        near_ (single (p, 0, 1, 4.5), 1.0);             // zweiter Umlauf
+        p.steps = { { { { 0, 1.0 } } }, { { { 0, 0.0 } } } };
+        p.curve = Curve::soft;
+        near_ (single (p, 0, 1, 0.5), 0.1464);
+
+        beginTest ("Phaser: Verteilung, Gruppen, Bloecke, Wings, Richtung");
+        const auto offsets = [] (const Phaser& q, int count) { std::vector<double> r; for (int i = 0; i < count; ++i) r.push_back (phaserOffset (q, i, count)); return r; };
+        p.spread = 1.0;
+        expect (offsets (p, 4) == std::vector<double> { 0.0, 0.25, 0.5, 0.75 });
+        p.blocks = 2;
+        expect (offsets (p, 4) == std::vector<double> { 0.0, 0.0, 0.5, 0.5 });
+        p.blocks = 1; p.wings = 2;
+        expect (offsets (p, 4) == std::vector<double> { 0.0, 0.5, 0.5, 0.0 });
+        expect (offsets (p, 5) == std::vector<double> { 0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0 / 3.0, 0.0 });      // ungerade Anzahl
+        p.wings = 1; p.groups = 2;
+        expect (offsets (p, 4) == std::vector<double> { 0.0, 0.5, 0.0, 0.5 });
+        p.groups = 0; p.direction = Direction::random;
+        const auto scattered = offsets (p, 16);
+        expect (std::set<double> (scattered.begin(), scattered.end()).size() == 16 && scattered == offsets (p, 16));
+
+        beginTest ("Lauflicht: immer genau eine Lampe, egal wie viele");
+        for (const int count : { 2, 3, 8, 13 })
+            for (const int which : { 0, 1 })                            // vorwärts, hin und her
+                for (double b = 0.013; b < 8.0; b += 0.05)
+                {
+                    int lit = 0;
+                    for (int i = 0; i < count; ++i) lit += single (phaserTemplates()[(size_t) which], i, count, b) > 0.5;
+                    if (lit != 1) { expect (false, juce::String (lit) + " von " + juce::String (count) + " an bei " + juce::String (b)); break; }
+                }
+        expect (single (phaserTemplates()[0], 0, 8, 0.1) > 0.5 && single (phaserTemplates()[0], 1, 8, 0.6) > 0.5);      // Reihenfolge der Auswahl
+
+        beginTest ("Hoechstens drei Blitze je Sekunde ohne Strobe-Freigabe");
+        p = {};
+        p.beats = 0.25; p.spread = 0.0;
+        p.steps = { { { { 0, 1.0 } }, 1.0, 0.0 }, { { { 0, 0.0 } }, 1.0, 0.0 } };
+        const auto flashes = [&] (bool strobe)
+        {
+            int n = 0;
+            double last = 0.0;
+            for (double s = 0.0; s < 10.0; s += 0.005) { const double v = single (p, 0, 1, s * 174.0 / 60.0, strobe, 174.0); n += v > 0.5 && last < 0.5; last = v; }
+            return n;
+        };
+        expect (flashes (false) <= 30 && flashes (false) >= 10 && flashes (true) > 100, juce::String (flashes (false)) + " / " + juce::String (flashes (true)));
+        for (auto& t : phaserTemplates())
+        {
+            auto copy = phaserFromVar (juce::JSON::parse (juce::JSON::toString (phaserToVar (t))));
+            expect (copy.name == t.name && copy.steps.size() == t.steps.size() && copy.direction == t.direction && copy.solo == t.solo && copy.groups == t.groups && copy.parameters() == t.parameters(), t.name);
+        }
+
+        beginTest ("Takt: folgt dem Deck, Takteins bleibt Takteins, laeuft frei weiter");
+        ControlRegistry r;
+        registerAllControls (r);
+        Tempo tempo (r);
+        double deck = 100.0;
+        for (double ms = 0.0; ms <= 4000.0; ms += 25.0) { deck = 100.0 + ms * 128.0 / 60000.0; tempo.follow (ms, 128.0, &deck); }
+        near_ (std::remainder (tempo.at (4000.0).beats - deck, 4.0), 0.0);
+        deck += 2.0;
+        tempo.follow (4025.0, 128.0, &deck);
+        near_ (std::remainder (tempo.at (4025.0).beats - deck, 4.0), 0.0);
+        const double before = tempo.at (4025.0).beats;
+        near_ (tempo.at (34025.0).beats - before, 64.0);
+        r.get ("light.speed").set (3.0);
+        near_ (tempo.at (4025.0).bpm, 256.0);
+        r.get ("light.speed").set (2.0);
+
+        const auto dir = juce::File::createTempFile ("licht-phaser");
+        double now = 0.0;
+        const auto press = [&r] (const juce::String& id) { r.get (id).set (1.0); r.dispatchChanges(); r.get (id).set (0.0); r.dispatchChanges(); r.dispatchChanges(); };
+        const auto set = [&r] (const juce::String& id, double v) { r.get (id).set (v); r.dispatchChanges(); r.dispatchChanges(); };
+        juce::String key;
+        std::vector<int> id;
+        {
+            LightManager m (r, dir);
+            m.clock = [&now] { return now; };
+            juce::String hint;
+            m.onMessage = [&hint] (const juce::String& t) { hint = t; };
+            const auto at = [&] (double beats) { now = beats * 500.0; m.advance(); r.dispatchChanges(); };                  // 120 BPM
+            const auto store = [&] (const juce::String& what) { r.get ("light.store").set (1.0); press (what); };
+            const auto raw = [&m] (int lamp, int channel) { return (int) m.getFixtures()[(size_t) lamp].values[(size_t) channel]; };
+            m.getTempo().follow (0.0, 120.0, nullptr);
+            expect (m.add ("builtin:drgbw", juce::String::fromUTF8 ("5 Kanäle"), "PAR", 4, 0, 0).wasOk());
+            expect (m.saveCustom (key, "Test", "Kopf", {}, { { "Dimmer" }, { "Pan", 128 }, { "PanFine" }, { "Tilt", 128 }, { "TiltFine" } }).wasOk());
+            expect (m.add (key, juce::String::fromUTF8 ("5 Kanäle"), "Kopf", 2, 0, 0).wasOk());
+            for (auto& f : m.getFixtures()) id.push_back (f.id);
+
+            beginTest ("Vorgabe an und aus, in der Reihenfolge der Auswahl");
+            m.select ({});
+            press ("light.phaser.1");
+            expect (hint.isNotEmpty() && m.countTouched() == 0);
+            m.select ({ id[3], id[2], id[1], id[0] });
+            press ("light.phaser.1");
+            expect (m.isPhaserOn (0));
+            at (0.5);
+            expect (raw (3, 0) == 255 && raw (2, 0) == 0 && raw (0, 0) == 0);
+            at (1.5);
+            expect (raw (3, 0) == 0 && raw (2, 0) == 255);
+            press ("light.phaser.1");
+            expect (! m.isPhaserOn (0) && m.countTouched() == 0 && raw (2, 0) == 0);
+
+            beginTest ("Farbphaser schaltet Weiss ab, Farbe von Hand haelt ihn an");
+            set ("light.sel.white", 1.0);
+            hint.clear();
+            press ("light.phaser.11");                                      // Farben im Takt, 16 Schläge
+            expect (raw (0, 4) == 0 && hint.contains ("Dimmer"));
+            at (5.0);
+            expect (raw (0, 1) == 0 && raw (0, 3) == 255);
+            set ("light.sel.green", 0.5);
+            at (9.0);
+            expect (raw (0, 1) == 0 && raw (0, 2) == 128 && raw (0, 3) == 255 && ! m.isPhaserOn (10));
+            press ("light.clear");
+
+            beginTest ("Kreis laeuft um die aktuelle Position, die Mitte laesst sich verschieben");
+            m.select ({ id[4], id[5] });
+            set ("light.sel.pan", 0.3);
+            press ("light.phaser.13");
+            const int pan = parameter ("pan"), tilt = parameter ("tilt");
+            const auto position = [&] (int what) { return *getParameter (m.getFixtures()[4], what); };
+            double low = 1.0, high = 0.0, worst = 0.0;
+            for (double b = 16.0; b < 24.0; b += 0.1)
+            {
+                at (b);
+                low = juce::jmin (low, position (pan));
+                high = juce::jmax (high, position (pan));
+                worst = juce::jmax (worst, std::abs (std::hypot (position (pan) - 0.3, position (tilt) - 0.5) - 0.1));
+            }
+            near_ (low, 0.2);
+            near_ (high, 0.4);
+            expect (worst < 0.004, "Kreis unrund: " + juce::String (worst, 4));
+            near_ (r.get ("light.sel.pan").get(), 0.3, 0.001);              // Regler zeigt die Mitte
+            set ("light.sel.pan", 0.6);
+            low = 1.0;
+            for (double b = 24.0; b < 32.0; b += 0.1) { at (b); low = juce::jmin (low, position (pan)); }
+            near_ (low, 0.5);
+            expect (m.isPhaserOn (12));
+
+            beginTest ("Phaser in Preset und Cue, Aenderung am Phaser wirkt ueberall");
+            store ("light.preset.1");
+            store ("light.exec.1.go");
+            m.editCue (0, 0, "Kreis", 0.0, -1.0);
+            press ("light.clear");
+            near_ (position (pan), 0.5, 0.001);
+            press ("light.exec.1.go");
+            at (35.0);
+            near_ (position (pan), 0.7);                                    // dritter Schritt (Pan ganz rechts) ist nach 3 Schlägen erreicht
+            auto circle = m.getPhaser (12);
+            circle.size = 0.2;
+            m.setPhaser (12, circle, true);
+            near_ (position (pan), 0.8);
+            r.get ("light.speed").set (3.0);
+            at (33.5);
+            near_ (position (pan), 0.8);                                    // doppeltes Tempo: 67 statt 33,5 Schläge
+            r.get ("light.speed").set (2.0);
+
+            beginTest ("Ueberblendung zwischen Phaser und festem Wert");
+            m.select ({ id[4], id[5] });
+            set ("light.sel.pan", 0.0);
+            set ("light.sel.pan", 0.1);
+            store ("light.exec.1.go");
+            m.editCue (0, 1, "Fest", 1.0, -1.0);
+            press ("light.clear");
+            at (42.0);
+            press ("light.exec.1.go");
+            at (43.0);
+            near_ (position (pan), 0.5 * 0.8 + 0.5 * 0.1);                  // der Kreis läuft beim Überblenden weiter
+            at (45.0);
+            near_ (position (pan), 0.1, 0.001);
+            press ("light.exec.1.off");
+            at (48.0);
+
+            beginTest ("Eigener Phaser aus Handwerten, Schritt fuer Schritt");
+            m.select ({ id[4], id[5] });
+            set ("light.sel.dimmer", 1.0);
+            set ("light.sel.pan", 0.2);
+            store ("light.phaser.20");
+            set ("light.sel.pan", 0.8);
+            store ("light.phaser.20");
+            expect (m.getPhaser (19).steps.size() == 2 && ! m.getPhaser (19).relative && juce::approximatelyEqual (m.getPhaser (19).steps[1].values.at (0), 1.0));
+            near_ (m.getPhaser (19).steps[1].values.at (pan), 0.8, 0.001);
+            press ("light.phaser.20");
+            at (49.999);
+            near_ (position (pan), 0.2);
+            store ("light.exec.2.go");
+            press ("light.clear");
+        }
+        beginTest ("Phaser ueberstehen Neustart, Loeschen laesst ein Standbild");
+        {
+            LightManager m (r, dir);
+            m.clock = [&now] { return now; };
+            expect (m.getPhaser (19).steps.size() == 2 && juce::exactlyEqual (m.getPhaser (12).size, 0.2) && m.getPhaser (0).name == "Lauflicht" && m.getPhaser (16).isEmpty());
+            const auto& v = m.getExecutor (0).cues[0].look.at (id[5]).at ("Pan");
+            expect (v.fx == Fx { 13, 1, 2 } && v.preset == 1);
+            m.goTo (0, 0);
+            m.clearPhaser (12);
+            expect (m.getExecutor (0).cues[0].look.at (id[5]).at ("Pan").fx == Fx {} && m.getPreset (0).look.at (id[5]).at ("Pan").fx == Fx {});
+            near_ (*getParameter (m.getFixtures()[4], parameter ("pan")), 0.6, 0.001);
+
+            beginTest ("Licht zum Song: Einsaetze, Sprung, Songwechsel");
+            m.select ({ id[0] });
+            for (int i = 0; i < 3; ++i) { set ("light.sel.dimmer", 0.2 + 0.2 * i); expect (m.addCue (2).wasOk()); }
+            press ("light.clear");
+            const auto cue = [&m] (int i) { return m.getExecutor (2).cues[(size_t) i].id; };
+            const int a = cue (0), b = cue (1), c = cue (2);
+            m.moveCue (2, 0, 1);                                            // Einsätze meinen den Cue, nicht seinen Platz
+            SongFollower follower (m);
+            const std::vector<SongLight> song { { 10.0, 2, a }, { 20.0, 2, b }, { 30.0, 2, 0 } }, other { { 0.0, 3, 1 } }, same { { 0.0, 2, c } };
+            m.off (0);
+            follower.update (1, song, 5.0);
+            expect (! m.isRunning (2));
+            follower.update (1, song, 10.1);
+            expectEquals (m.getExecutor (2).current, 1);
+            m.goTo (2, 2);                                                  // von Hand weitergeschaltet: bleibt bis zum nächsten Einsatz
+            follower.update (1, song, 11.0);
+            expectEquals (m.getExecutor (2).current, 2);
+            follower.update (1, song, 25.0);
+            expectEquals (m.getExecutor (2).current, 0);
+            follower.update (1, song, 12.0);                                // Rücksprung
+            expectEquals (m.getExecutor (2).current, 1);
+            follower.update (1, song, 31.0);
+            expect (! m.isRunning (2));
+            follower.update (1, song, 12.0);
+            follower.update (2, same, 0.0);
+            expectEquals (m.getExecutor (2).current, 2);
+            follower.update (3, {}, 50.0);
+            expect (! m.isRunning (2));
+            juce::ignoreUnused (other);
+        }
+        dir.deleteRecursively();
+    }
+
+    /** Vom laufenden Deck bis zur Lampe, mit echter Bibliothek und Audio-Engine in Echtzeit. */
+    void withMusic()
+    {
+        const auto dir = juce::File::createTempFile ("licht-musik");
+        dir.createDirectory();
+        const auto song = dir.getChildFile ("Klick.wav");
+        {
+            juce::AudioBuffer<float> x (2, 48000 * 40);
+            x.clear();
+            for (int beat = 0; beat < 84; ++beat)                           // 125 BPM ab 0,1 s
+                for (int i = 0; i < 2000; ++i)
+                    if (const int n = 4800 + beat * 23040 + i; n < x.getNumSamples())
+                        for (int ch = 0; ch < 2; ++ch) x.setSample (ch, n, 0.8f * std::exp (-(float) i / 300.0f) * std::sin (0.03f * (float) i));
+            std::unique_ptr<juce::OutputStream> s = song.createOutputStream();
+            if (auto w = juce::WavAudioFormat().createWriterFor (s, juce::AudioFormatWriterOptions{}.withSampleRate (48000.0).withNumChannels (2).withBitsPerSample (16))) w->writeFromAudioSampleBuffer (x, 0, x.getNumSamples());
+        }
+        testing::Rig rig;
+        SettingsManager settings (dir.getChildFile ("settings.json"));
+        const auto pump = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+        std::int64_t id = 0;
+        {
+            MusicLibrary library (dir.getChildFile ("library.db"));
+            TrackLoader loader (*rig.engine, rig.registry, &library);
+            NowPlaying title (rig.registry, *rig.engine, loader, library, settings);
+            LightManager light (rig.registry, dir);
+            LightSync sync (rig.registry, *rig.engine, loader, library, title, light);
+            expect (light.add ("builtin:dimmer", "1 Kanal", "Lampe", 4, 0, 0).wasOk());
+            for (const double v : { 0.3, 0.6 })
+            {
+                rig.c ("light.sel.dimmer").set (v);
+                rig.registry.dispatchChanges();
+                expect (light.addCue (0).wasOk());
+            }
+            for (int i = 0; i < 2; ++i) light.editCue (0, i, {}, 0.0, -1.0);
+            rig.c ("light.clear").set (1.0);
+            rig.registry.dispatchChanges();
+            loader.load (0, song);
+            for (int i = 0; i < 300 && (loader.getTrack (0) == nullptr || loader.isLoading (0) || loader.getTrack (0)->meta.bpm.load() <= 0.0); ++i) pump (20);
+            const auto track = loader.getTrack (0);
+            expect (track != nullptr);
+            if (track == nullptr) return;
+            id = track->libraryId;
+            track->meta.bpm = 125.0;                                        // die Erkennung prüfen andere Tests
+            track->meta.firstBeat = 0.1;
+            library.setLights (id, { { 2.0, 0, light.getExecutor (0).cues[1].id }, { 0.5, 0, light.getExecutor (0).cues[0].id } });
+
+            const auto play = [&] (double seconds)
+            {
+                const double start = juce::Time::getMillisecondCounterHiRes();
+                for (int done = 0; done < (int) (seconds * 48000.0); done += 480)
+                {
+                    rig.run (480);
+                    rig.registry.dispatchChanges();
+                    while (juce::Time::getMillisecondCounterHiRes() < start + (done + 480) / 48.0) pump (1);
+                }
+            };
+            beginTest ("Takt und Songlicht folgen dem laufenden Deck");
+            rig.run (480);                                                  // das Deck übernimmt den Track im nächsten Audioblock
+            rig.c ("deck.1.play").set (1.0);
+            play (1.5);
+            expect (std::abs (light.getTempo().getBpm() - 125.0) < 0.5, juce::String (light.getTempo().getBpm()) + " BPM");
+            const auto compare = [&]
+            {
+                const auto p = rig.engine->deck (0).getPosition();
+                const double beat = (p.frame / 48000.0 - 0.1) * 125.0 / 60.0;
+                return std::abs (std::remainder (light.getTempo().at (p.timeMs).beats - beat, 4.0));
+            };
+            expect (compare() < 0.06, "Abweichung " + juce::String (compare(), 3) + " Schlaege");
+            expect (light.getExecutor (0).current == 0, "Einsatz bei 0,5 s");
+            play (1.0);
+            expect (light.getExecutor (0).current == 1, "Einsatz bei 2 s");
+            rig.engine->deck (0).seek (48000.0 * 20.35);
+            play (0.4);
+            expect (compare() < 0.06, "Abweichung nach Sprung " + juce::String (compare(), 3));
+            rig.engine->deck (0).seek (48000.0 * 1.0);
+            play (0.3);
+            expect (light.getExecutor (0).current == 0, "Ruecksprung");
+            rig.c ("deck.1.play").set (0.0);
+            play (0.5);
+            const double before = light.getTempo().at (juce::Time::getMillisecondCounterHiRes()).beats;
+            play (0.48);
+            expect (std::abs (light.getTempo().at (juce::Time::getMillisecondCounterHiRes()).beats - before - 1.0) < 0.15, "Takt laeuft nach dem Stopp weiter");
+        }
+        beginTest ("Lichteinsaetze in der Bibliothek, aeltere Datenbank wird erweitert");
+        {
+            MusicLibrary library (dir.getChildFile ("library.db"));
+            const auto l = library.getLights (id);
+            expect (l.size() == 2 && juce::exactlyEqual (l[0].offset, 0.5) && juce::exactlyEqual (l[1].offset, 2.0));
+        }
+        {
+            DatabaseManager d (dir.getChildFile ("library.db"));            // Stand von Version 1.2.0
+            DatabaseManager::Statement (d, "DROP TABLE track_lights").run();
+            DatabaseManager::Statement (d, "PRAGMA user_version = 3").run();
+        }
+        {
+            MusicLibrary library (dir.getChildFile ("library.db"));
+            expect (library.find (id) != nullptr && library.getLights (id).empty());
+            library.setLights (id, { { 1.0, 7, 0 } });
+            expectEquals ((int) library.getLights (id).size(), 1);
+        }
+        dir.deleteRecursively();
+
+        beginTest ("Rechenzeit: 200 Lampen mit Phaser auf allen Farben");
+        std::vector<Fixture> many;
+        PhaserPool pool;
+        pool[0] = phaserTemplates()[8];
+        for (int i = 0; i < 200; ++i)
+        {
+            auto f = fromSlots ({ { "Dimmer" }, { "ColorAdd_R" }, { "ColorAdd_G" }, { "ColorAdd_B" }, { "Pan" }, { "PanFine" }, { "Tilt" }, { "TiltFine" } });
+            f.id = i + 1;
+            for (const int c : { 1, 2, 3 }) { f.touched[(size_t) c].state = Touch::hand; f.touched[(size_t) c].fx = { 1, i, 200 }; }
+            bindWaves (f, pool);
+            many.push_back (f);
+        }
+        const double start = juce::Time::getMillisecondCounterHiRes();
+        for (int i = 0; i < 100; ++i)
+        {
+            auto copy = many;
+            compose (copy, {}, { 0.0, { i * 0.05, 120.0, false } });
+        }
+        const double each = (juce::Time::getMillisecondCounterHiRes() - start) / 100.0;
+        logMessage (juce::String (each, 3) + " ms je Bild");
+        expect (each < 5.0, juce::String (each, 2) + " ms je Bild");        // ein Bild dauert 25 ms
+    }
+
+    /** Die Überblendung rechnet der Sende-Thread, ohne dass jemand die Szene erneuert. */
+    void fadeOnWire()
+    {
+        beginTest ("Ueberblendung kommt als Pakete an, Master und Fader wirken sofort");
+        Receiver receiver;
+        ControlRegistry r;
+        registerAllControls (r);
+        DmxOutput out (r);
+        auto scene = std::make_shared<LightScene>();
+        scene->config.target = "127.0.0.1";
+        scene->config.port = receiver.port;
+        scene->fixtures.push_back (fromSlots ({ { "Dimmer" }, { "Pan", 128 } }));
+        r.get ("light.output").set (1.0);
+        auto layer = makeLayer (scene->fixtures, {}, nullptr, { { 1, { { "Dimmer", { 1.0 } } } } }, PhaserPool {}, { juce::Time::getMillisecondCounterHiRes() + 100.0, {} });
+        layer->durationMs = 500.0;
+        layer->fader = &r.get ("light.exec.1.fader");
+        scene->layers = { layer };
+        out.setScene (scene);
+        auto got = receiver.collect (800);
+        int last = 0, steps = 0;
+        bool rising = true;
+        for (auto& p : got)
+        {
+            rising = rising && p[18] >= last && p[19] == 128;
+            steps += p[18] != last;
+            last = p[18];
+        }
+        expect (rising && steps >= 10 && last == 255, juce::String (steps) + " Stufen bis " + juce::String (last));
+        r.get ("light.exec.1.fader").set (0.5);
+        got = receiver.collect (200);
+        expect (! got.empty() && got.back()[18] == 128);
+        r.get ("light.blackout").set (1.0);
+        got = receiver.collect (200);
+        expect (! got.empty() && got.back()[18] == 0 && got.back()[19] == 128);
+
+        beginTest ("Phaser laeuft auf dem Sende-Thread");
+        r.get ("light.blackout").set (0.0);
+        r.get ("light.exec.1.fader").set (1.0);
+        Tempo tempo (r);
+        tempo.follow (juce::Time::getMillisecondCounterHiRes(), 120.0, nullptr);
+        auto moving = std::make_shared<LightScene> (*scene);
+        moving->layers.clear();
+        PhaserPool pool;
+        pool[0] = phaserTemplates()[3];                                 // Welle, vier Schläge = 2 s
+        moving->fixtures[0].dimmerTouched = {};
+        moving->fixtures[0].touched[0].state = Touch::hand;
+        moving->fixtures[0].touched[0].fx = { 1, 0, 1 };
+        bindWaves (moving->fixtures[0], pool);
+        moving->animated = true;
+        moving->tempo = &tempo;
+        out.setScene (moving);
+        got = receiver.collect (2100);
+        std::set<int> levels;
+        for (auto& q : got) levels.insert (q[18]);
+        expect (levels.size() > 40 && *levels.begin() < 5 && *levels.rbegin() > 250, juce::String (levels.size()) + " Stufen");
+        r.get ("light.output").set (0.0);
+        receiver.collect (200);                                         // tempo endet vor out
+        out.setScene (nullptr);
     }
 
     void network()

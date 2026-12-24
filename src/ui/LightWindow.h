@@ -4,11 +4,12 @@
 
 namespace dj
 {
-/** Licht: steuern und patchen, Lampenbibliothek, Verbindung zum Node. */
+/** Licht: steuern und patchen, Show, Lampenbibliothek, Verbindung zum Node. */
 class LightView : public juce::Component, private juce::Timer
 {
 public:
     LightView (ControlRegistry&, LightManager&);
+    ~LightView() override;
     void paint (juce::Graphics&) override;
     void resized() override;
     bool keyPressed (const juce::KeyPress&) override;
@@ -20,7 +21,12 @@ private:
     LightManager& light;
     BoundButton output, blackout, strobe;
     BoundSlider master;
-    juce::Label status;
+    BoundButton store, clear;
+    BoundChoice kind;
+    juce::Label status, hint;
+    juce::String message;
+    juce::uint32 messageUntil = 0;
+    juce::ScopedMessageBox question;
     juce::TabbedComponent tabs { juce::TabbedButtonBar::TabsAtTop };
     juce::TooltipWindow tooltips { this, 500 };
 };

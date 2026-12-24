@@ -8,6 +8,7 @@
 #include "MetadataReader.h"
 #include "audio/StoredTrack.h"
 #include "video/VideoSync.h"
+#include "light/SongLight.h"
 #include <optional>
 
 namespace dj
@@ -74,6 +75,9 @@ public:
     std::optional<std::vector<SongVideo>> getVideos (std::int64_t id) const;
     void setVideos (std::int64_t id, const std::optional<std::vector<SongVideo>>&);
     std::uint32_t getVideoRevision() const { return videoRevision; }       // steigt mit jeder Änderung
+    /** Lichteinsätze eines Tracks, nach Zeit sortiert. */
+    std::vector<SongLight> getLights (std::int64_t id) const;
+    void setLights (std::int64_t id, std::vector<SongLight>);
 
     const std::vector<Playlist>& getPlaylists() const { return playlists; }
     std::int64_t createPlaylist (const juce::String& name);
@@ -138,6 +142,7 @@ private:
     std::unordered_map<std::int64_t, size_t> indexOf;
     std::vector<Playlist> playlists;
     std::unordered_map<std::int64_t, std::vector<SongVideo>> songVideos;
+    std::unordered_map<std::int64_t, std::vector<SongLight>> songLights;
     std::uint32_t videoRevision = 1;
     std::vector<Folder> folders;
     CheckResult lastCheck;

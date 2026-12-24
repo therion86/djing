@@ -269,7 +269,15 @@ std::map<int, Universe> DmxOutput::compute (const LightScene& s, bool dark) cons
 {
     std::map<int, Universe> result;
     const RenderOptions o { master.get(), dark || blackout.isOn(), strobe.isOn() };
-    for (auto& f : s.fixtures)
+    std::vector<Fixture> mixed;
+    const bool moving = ! s.layers.empty() || s.animated;
+    if (moving)
+    {
+        mixed = s.fixtures;
+        const double now = juce::Time::getMillisecondCounterHiRes();
+        compose (mixed, s.layers, { now, s.tempo != nullptr ? s.tempo->at (now) : BeatNow {} });
+    }
+    for (auto& f : moving ? mixed : s.fixtures)
         if (f.mode != nullptr) render (f, o, result[f.universe]);     // neue Universen beginnen bei null
     return result;
 }

@@ -62,8 +62,59 @@ Oben *Licht* (Strg+8) öffnet das Lichtfenster. Es bleibt neben dem Hauptfenster
 - *Übernehmen* ändert Typ, Name und Adresse der gewählten Lampen, mehrere erhalten fortlaufende Adressen.
 - **BLACKOUT** (Strg+9, auch im Hauptfenster) schaltet alles dunkel, auch Nebel. **STROBE FREI** ist beim Start immer aus; erst damit dürfen Lampen blitzen. Eingebaute Automatikprogramme einer Lampe kann Djing nicht sperren. Vorsicht, schnelle Blitze können epileptische Anfälle auslösen.
 - Beim Ausschalten der Ausgabe und beim Beenden werden die Lampen dunkel.
-- Eingestellte Farben und Positionen werden noch nicht gespeichert, das folgt mit Presets und Cues.
+- *Loslassen* gibt die Handwerte der gewählten Lampen auf, **HANDWERTE LEEREN** die aller Lampen.
 - Regler und Tasten im Lichtfenster sind per *MIDI Learn* belegbar wie im Hauptfenster, Farb- und Positionsfeld über die Regler ROT, GRÜN, BLAU, PAN und TILT.
+
+### Show: Gruppen, Presets und Cues
+
+Was du von Hand einstellst, sind *Handwerte*. Sie gehen vor alles andere, die Zeile oben zeigt, wie viele Lampen betroffen sind.
+
+1. **Gruppe:** Lampen wählen, **SPEICHERN**, auf der Seite *Show* einen Platz unter GRUPPEN drücken. Danach wählt der Platz diese Lampen wieder aus, mit Strg zusätzlich zur Auswahl.
+2. **Preset:** Lampen einstellen, oben wählen, was hineinsoll (z. B. *Preset: Farbe*), **SPEICHERN**, Platz unter PRESETS drücken. Ein Druck auf das Preset setzt die Werte für die gewählten Lampen. Farben und Helligkeit passen auch auf andere Lampentypen.
+3. **Cue:** Lampen einstellen oder Presets abrufen, **SPEICHERN**, bei einem Executor **+ CUE** drücken. Jeder weitere Cue kommt hinten an.
+4. **HANDWERTE LEEREN**, sonst überdecken sie die Cues. Dann **GO**: Jeder Druck geht einen Cue weiter.
+
+- **AUS** blendet den Executor aus, **FLASH** zeigt ihn voll, solange du drückst, der Fader regelt seine Helligkeit.
+- Ein Klick auf den Namen eines Executors zeigt seine Cueliste. *Fade* ist die Überblendzeit. *Weiter nach* schaltet von selbst weiter; bei jedem Cue eingetragen und mit *Wiederholen* ergibt das ein Lauflicht.
+- Cues bauen aufeinander auf: Was ein Cue nicht enthält, bleibt wie im Cue davor.
+- Cue ändern: *In die Hand* holt ihn, dann umstellen, *Ersetzen* oder *Ergänzen*, HANDWERTE LEEREN.
+- Wer ein Preset überschreibt, ändert damit alle Cues, die es benutzen. Praktisch für Positionen in einem neuen Raum.
+- Laufen mehrere Executoren, gewinnt bei der Helligkeit der hellste, bei Farbe und Position der zuletzt gestartete.
+- Rechtsklick auf Gruppe oder Preset: umbenennen, löschen.
+
+### Phaser: Effekte im Takt
+
+Ein Phaser lässt Werte im Takt durch mehrere Schritte laufen, verteilt über die gewählten Lampen. 16 fertige Effekte liegen bereit: Lauflicht, Hin und her, Aus der Mitte, Welle, Atmen, Beat-Puls, Wechsel, Glitzern, Regenbogen, Rot / Blau, Farben im Takt, Feuer, Kreis, Acht, Pan-Welle, Tilt-Welle.
+
+**Benutzen:** Lampen wählen, Seite *Phaser*, Effekt wählen, **AN / AUS**. Es zählt die Reihenfolge der Lampen im Patch. Mehrere Phaser laufen gleichzeitig, wenn sie Verschiedenes steuern, z. B. Welle, Regenbogen und Kreis. Bewegungen laufen um die aktuelle Position; Pan und Tilt verschieben dabei die Mitte.
+
+**Speichern:** wie andere Handwerte mit SPEICHERN in ein Preset oder einen Cue, danach HANDWERTE LEEREN.
+
+**Anpassen:** Die Vorschau mit acht gedachten Lampen zeigt jede Änderung sofort, auch ohne eigene Lampen.
+
+| Einstellung | Wirkung |
+|---|---|
+| Dauer | Schläge für einen Umlauf |
+| Verteilung | 0° = alle gleich, 360° = ein Umlauf über alle Lampen |
+| Gruppen | jede n-te Lampe läuft gleich |
+| Blöcke | so viele Nachbarn laufen gemeinsam |
+| Flügel | gespiegelte Abschnitte, 2 = von beiden Seiten zur Mitte |
+| Schritt: Breite, Übergang | wie lange der Schritt dauert und wie weich er beginnt; 0 % springt |
+
+**Eigener Phaser:** freien Platz wählen, Lampe einstellen, *Handwerte übernehmen*, mit **+** den nächsten Schritt anlegen und wiederholen. Oder ohne Umweg: Lampe einstellen, SPEICHERN, Phaser-Platz drücken; jedes Mal kommt ein Schritt dazu. *Vorgabe* holt den mitgelieferten Effekt zurück.
+Änderungen wirken überall, wo der Phaser benutzt wird, auch in Cues.
+
+**Takt:** Mit **FOLGT DER MUSIK** läuft das Licht auf dem Beat des Tempo-Masters. Ohne laufenden Song gilt der BPM-Regler; **TAP** im Takt drücken stellt ihn ein. *Tempo × ½* oder *× 2* macht alle Phaser langsamer oder schneller.
+
+Ohne STROBE FREI blitzen Phaser höchstens dreimal je Sekunde; schnellere laufen in halbem Tempo.
+
+### Licht zum Song
+
+1. Cues in Executoren speichern (siehe *Show*).
+2. In der Musikbibliothek Rechtsklick auf den Song, *Licht ...*.
+3. *Einsatz hinzufügen*, dann Position, Executor und Cue wählen. Liegt der Song auf einem Deck, übernimmt *Aus dem Deck ...* die aktuelle Stelle oder einen Hot Cue. *Executor ausschalten* geht auch.
+
+Im Set startet das Licht von selbst, sobald der Song das hörbare Deck ist, und stimmt auch nach Sprüngen. Endet der Song durch einen Wechsel, geht sein Licht aus, außer du hast den Executor inzwischen selbst weitergeschaltet. **LICHT ZUM SONG** auf der Seite *Phaser* schaltet die Automatik ab. Die Musikdateien bleiben unverändert.
 
 ## Tastatur
 

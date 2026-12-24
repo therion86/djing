@@ -1,6 +1,7 @@
 #include "MusicLibrary.h"
 #include "audio/AudioDecoder.h"
 #include "audio/TrackLoader.h"
+#include "core/ControlCatalog.h"
 #include "core/Musical.h"
 #include "core/Text.h"
 #include <condition_variable>
@@ -128,6 +129,10 @@ void MusicLibrary::load()
         if (const auto path = v.getText (1); path.isNotEmpty())
             list.push_back ({ juce::File (path), v.getDouble (2), v.getDouble (3), v.getDouble (4), v.getInt (5) != 0 });
     }
+    songLights.clear();
+    DatabaseManager::Statement l (database, "SELECT track_id, song_offset, executor, cue FROM track_lights ORDER BY song_offset, id");
+    while (l.step())
+        songLights[l.getInt (0)].push_back ({ l.getDouble (1), juce::jlimit (0, numLightExecutors - 1, (int) l.getInt (2)), (int) l.getInt (3) });
     sendChangeMessage();
 }
 
@@ -154,6 +159,28 @@ void MusicLibrary::setVideos (std::int64_t id, const std::optional<std::vector<S
     if (videos.has_value()) songVideos[id] = *videos;
     else                    songVideos.erase (id);
     ++videoRevision;
+    sendChangeMessage();
+}
+
+std::vector<SongLight> MusicLibrary::getLights (std::int64_t id) const
+{
+    const auto it = songLights.find (id);
+    return it != songLights.end() ? it->second : std::vector<SongLight>();
+}
+
+void MusicLibrary::setLights (std::int64_t id, std::vector<SongLight> list)
+{
+    if (find (id) == nullptr)
+        return;
+    std::stable_sort (list.begin(), list.end(), [] (auto& a, auto& b) { return a.offset < b.offset; });
+    {
+        DatabaseManager::Transaction t (database);
+        DatabaseManager::Statement (database, "DELETE FROM track_lights WHERE track_id = ?").bind (id).run();
+        DatabaseManager::Statement s (database, "INSERT INTO track_lights (track_id, song_offset, executor, cue) VALUES (?, ?, ?, ?)");
+        for (auto& x : list) s.bind (id).bind (x.offset).bind (x.executor).bind (x.cue).run();
+    }
+    if (list.empty()) songLights.erase (id);
+    else              songLights[id] = std::move (list);
     sendChangeMessage();
 }
 

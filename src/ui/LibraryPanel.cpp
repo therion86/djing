@@ -1,5 +1,6 @@
 #include "LibraryPanel.h"
 #include "Theme.h"
+#include "SongLightEditor.h"
 #include "VideoDialogs.h"
 #include "video/VideoManager.h"
 #include "audio/AudioDecoder.h"
@@ -514,6 +515,7 @@ void LibraryPanel::showTrackMenu()
         m.addItem ("Aus dieser Playlist entfernen", [this, ids] { library.removeFromPlaylist (playlist, ids); });
     m.addSeparator();
     m.addItem ("Videos ...", ids.size() == 1, false, [this, id] { showSongVideoEditor (audio, id, this); });
+    m.addItem ("Licht ...", ids.size() == 1, false, [this, id] { showSongLightEditor (audio, id, this); });
     m.addItem ("Kommentar und Tags ...", ids.size() == 1, false, [this, id] { editNotes (id); });
     m.addItem ("Neu analysieren", [this, ids]
     {

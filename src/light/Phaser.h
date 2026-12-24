@@ -1,0 +1,86 @@
+#pragma once
+#include "Fixture.h"
+#include "core/ControlCatalog.h"
+#include "core/ControlRegistry.h"
+#include <map>
+#include <mutex>
+
+/** Effekte aus Schritten, die im Takt umlaufen und über die gewählten Lampen verteilt sind. */
+namespace dj::light
+{
+struct PhaserStep
+{
+    std::map<int, double> values;               // Bedienwert aus lightParameters → 0..1; bei relativer Position -1..1
+    double width = 1.0;                         // Dauer im Verhältnis zu den anderen Schritten
+    double transition = 1.0;                    // Anteil der Dauer für den Übergang vom vorigen Schritt; 0 = springt
+    bool operator== (const PhaserStep&) const = default;
+};
+
+enum class Curve { linear, soft, round };       // round: Bogen durch alle Schritte, für Kreise
+enum class Direction { forward, backward, bounce, random };
+
+struct Phaser
+{
+    juce::String name;
+    std::vector<PhaserStep> steps;
+    Curve curve = Curve::soft;
+    Direction direction = Direction::forward;
+    double beats = 4.0;                         // Dauer eines Umlaufs in Schlägen
+    double spread = 1.0;                        // Verteilung über die Lampen, 1 = ein ganzer Umlauf
+    int groups = 0;                             // jede n-te Lampe gleich; 0 = jede für sich
+    int blocks = 1;                             // so viele Nachbarn gemeinsam
+    int wings = 1;                              // gespiegelte Abschnitte
+    bool solo = false;                          // Schritt 1 dauert genau einen Lampenplatz: eine nach der anderen
+    bool relative = true;                       // Pan und Tilt um die aktuelle Position
+    double size = 0.15;                         // Ausschlag der relativen Bewegung
+
+    bool isEmpty() const { return steps.empty(); }
+    std::vector<int> parameters() const;
+    /** Grenzen einhalten und fehlende Werte aus dem vorigen Schritt ergänzen. */
+    void tidy();
+    bool operator== (const Phaser&) const = default;
+};
+using PhaserPool = std::array<Phaser, numLightPhasers>;
+
+/** Mitgelieferte Effekte für die ersten Plätze. */
+const std::vector<Phaser>& phaserTemplates();
+juce::var phaserToVar (const Phaser&);
+Phaser phaserFromVar (const juce::var&);
+
+struct BeatNow { double beats = 0.0, bpm = 120.0; bool strobe = false; };
+
+/** Verlauf eines einzelnen Kanals, fertig umgerechnet. Unveränderlich. */
+struct Wave
+{
+    std::vector<double> starts, widths, transitions, values;
+    Curve curve = Curve::soft;
+    Direction direction = Direction::forward;
+    double beats = 4.0, offset = 0.0;
+    bool relative = false;                      // Werte sind Abstände zum Grundwert
+    int flashes = 0;                            // Anstiege je Umlauf; 0 = nicht begrenzen
+    /** Ohne Strobe-Freigabe läuft ein Verlauf mit mehr als drei Blitzen je Sekunde in halbem Tempo, notfalls mehrfach halbiert. */
+    double at (const BeatNow&) const;
+};
+/** Verteilung: 0 bis unter 1 Umlauf. */
+double phaserOffset (const Phaser&, int index, int count);
+/** channel -1 = gerechneter Dimmer. Leer, wenn der Phaser diesen Kanal nicht betrifft. Dimmer in 0..1, sonst Rohwerte. */
+std::shared_ptr<const Wave> makeWave (const Fixture&, int channel, const Phaser&, const Fx&);
+
+/** Beat-Zähler für das Licht. Der Message-Thread führt ihn nach, der Sende-Thread liest und rechnet selbst weiter. */
+class Tempo
+{
+public:
+    explicit Tempo (ControlRegistry& r) : speed (r.get ("light.speed")), strobe (r.get ("light.strobe")) {}
+    /** deckBeat: Position des tonangebenden Decks, nullptr = frei laufen. */
+    void follow (double nowMs, double bpm, const double* deckBeat);
+    /** Beginnt jetzt einen Schlag. */
+    void align (double nowMs);
+    BeatNow at (double nowMs) const;            // mit Tempofaktor
+    double getBpm() const;
+private:
+    double beatAt (double nowMs) const { return beat + (nowMs - anchor) * bpm / 60000.0; }
+    const Control &speed, &strobe;
+    mutable std::mutex lock;
+    double anchor = 0.0, beat = 0.0, bpm = 120.0;
+};
+}

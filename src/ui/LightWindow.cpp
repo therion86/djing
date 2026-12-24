@@ -1,37 +1,15 @@
 #include "LightWindow.h"
-#include "Theme.h"
+#include "LightShowPage.h"
+#include "LightUi.h"
+#include "PhaserPage.h"
 #include "core/ControlCatalog.h"
 
 namespace dj
 {
 using namespace light;
+using namespace lightui;
 namespace
 {
-constexpr int rowHeight = 26, gap = 6;
-
-void prepare (juce::TextEditor& e, const juce::String& hint, int length, const juce::String& allowed = {})
-{
-    e.setFont (uiFont (14.0f));
-    e.setTextToShowWhenEmpty (hint, colours::dimText);
-    e.setInputRestrictions (length, allowed);
-    e.setSelectAllWhenFocused (true);
-}
-
-void prepareHint (juce::Label& l)
-{
-    l.setFont (uiFont (13.0f));
-    l.setColour (juce::Label::textColourId, colours::warning);
-    l.setMinimumHorizontalScale (0.8f);
-}
-
-/** Rückfrage; schließt sich mit der Seite, die sie hält. */
-[[nodiscard]] juce::ScopedMessageBox ask (juce::Component& owner, const juce::String& title, const juce::String& text, const juce::String& action, std::function<void()> confirmed)
-{
-    return juce::AlertWindow::showScopedAsync (juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::QuestionIcon).withTitle (title).withMessage (text)
-                                                   .withButton (action, 1).withButton ("Abbrechen", 0).withAssociatedComponent (&owner),
-                                               [confirmed = std::move (confirmed)] (int result) { if (result == 1) confirmed(); });
-}
-
 /** Fläche zum Ziehen, die zwei oder drei Bedienwerte zugleich setzt. */
 struct Pad : juce::Component
 {
@@ -176,7 +154,7 @@ struct ControlPage : juce::Component, juce::TableListBoxModel, juce::ChangeListe
 {
     ControlPage (ControlRegistry& r, LightManager& m)
         : light (m), all (r, "light.all", "Alle", colours::accent), previous (r, "light.prev", "<", colours::accent), next (r, "light.next", ">", colours::accent),
-          highlight (r, "light.highlight", "Finden", colours::warning), reset (r, "light.reset", T8 ("Zurücksetzen"), colours::accent), colour (r), position (r), channels (m)
+          highlight (r, "light.highlight", "Finden", colours::warning), reset (r, "light.reset", T8 ("Loslassen"), colours::accent), colour (r), position (r), channels (m)
     {
         auto& h = table.getHeader();
         const auto fixed = juce::TableHeaderComponent::visible | juce::TableHeaderComponent::resizable;
@@ -216,7 +194,7 @@ struct ControlPage : juce::Component, juce::TableListBoxModel, juce::ChangeListe
         {
             const int n = (int) light.getSelection().size();
             if (n == 0) return;
-            question = ask (*this, "Lampen entfernen", juce::String (n) + (n == 1 ? " Lampe" : " Lampen") + " aus dem Patch entfernen?", "Entfernen", [this] { light.removeSelected(); });
+            question = ask (*this, "Lampen entfernen", juce::String (n) + (n == 1 ? " Lampe" : " Lampen") + T8 (" aus dem Patch entfernen? Sie verschwinden auch aus Gruppen, Presets und Cues."), "Entfernen", [this] { light.removeSelected(); });
         };
         invertPan.onClick = [this] { light.setInverted (true, invertPan.getToggleState()); };
         invertTilt.onClick = [this] { light.setInverted (false, invertTilt.getToggleState()); };
@@ -932,26 +910,56 @@ struct ConnectionPage : juce::Component, juce::ListBoxModel, juce::ChangeListene
 //==============================================================================
 LightView::LightView (ControlRegistry& r, LightManager& m)
     : registry (r), light (m), output (r, "light.output", "AUSGABE", colours::accent), blackout (r, "light.blackout", "BLACKOUT", colours::warning),
-      strobe (r, "light.strobe", "STROBE FREI", colours::warning), master (r, "light.master", {}, colours::accent, BoundSlider::Style::horizontal)
+      strobe (r, "light.strobe", "STROBE FREI", colours::warning), master (r, "light.master", {}, colours::accent, BoundSlider::Style::horizontal),
+      store (r, "light.store", "SPEICHERN", colours::warning), clear (r, "light.clear", "HANDWERTE LEEREN", colours::warning),
+      kind (r, "light.store.kind", { "Preset: alles", "Preset: Dimmer", "Preset: Farbe", "Preset: Position", "Preset: Strahl" })
 {
     status.setFont (uiFont (13.0f));
     status.setMinimumHorizontalScale (0.8f);
     strobe.setTooltip (T8 ("Erst eingeschaltet dürfen Lampen blitzen. Vorsicht, schnelle Blitze können epileptische Anfälle auslösen."));
-    for (auto* c : std::initializer_list<juce::Component*> { &output, &blackout, &strobe, &master, &status, &tabs }) addAndMakeVisible (c);
+    for (auto* c : std::initializer_list<juce::Component*> { &output, &blackout, &strobe, &master, &status, &store, &kind, &clear, &hint, &tabs }) addAndMakeVisible (c);
+    prepareHint (hint);
+    light.confirm = [this] (const juce::String& what, std::function<void()> action)
+    {
+        question = ask (*this, T8 ("Überschreiben"), what + T8 (" ist belegt. Mit den aktuellen Werten überschreiben?"), T8 ("Überschreiben"), std::move (action));
+    };
+    light.onHint = [this] (const juce::String& text)
+    {
+        message = text;
+        messageUntil = juce::Time::getMillisecondCounter() + 8000;
+        timerCallback();
+    };
     const auto bg = colours::panel;
     tabs.addTab ("Steuern & Patch", bg, new ControlPage (r, m), true);
+    auto* show = new LightShowPage (r, m);
+    auto* phasers = new PhaserPage (r, m);
+    show->onEditPhaser = [this, phasers] (int i) { showTab (2); phasers->show (i); };
+    tabs.addTab ("Show", bg, show, true);
+    tabs.addTab ("Phaser", bg, phasers, true);
     tabs.addTab ("Lampenbibliothek", bg, new TypesPage (m), true);
     tabs.addTab ("Verbindung", bg, new ConnectionPage (m), true);
     tabs.setColour (juce::TabbedComponent::backgroundColourId, bg);
     tabs.setColour (juce::TabbedComponent::outlineColourId, colours::outline);
     setWantsKeyboardFocus (true);
-    setSize (1240, 780);
+    setSize (1240, 816);
     timerCallback();
     startTimer (250);
 }
 
+LightView::~LightView()
+{
+    light.confirm = nullptr;
+    light.onHint = nullptr;
+}
+
 void LightView::timerCallback()
 {
+    if (juce::Time::getMillisecondCounter() > messageUntil) message.clear();
+    const int hands = light.countTouched();
+    hint.setColour (juce::Label::textColourId, message.isNotEmpty() || hands > 0 ? colours::warning : colours::dimText);
+    hint.setText (message.isNotEmpty() ? message : registry.get ("light.store").isOn() ? T8 ("Jetzt eine Gruppe, ein Preset, einen Phaser (hängt einen Schritt an) oder das GO eines Executors auf der Seite Show drücken")
+                  : hands == 0 ? T8 ("Keine Handwerte, die Cues haben freie Bahn")
+                               : juce::String (hands) + (hands == 1 ? T8 (" Lampe") : T8 (" Lampen")) + T8 (" von Hand gesetzt, das geht vor alle Cues"), juce::dontSendNotification);
     const auto s = light.getStatus();
     const auto& c = light.getConfig();
     const auto name = juce::String (c.sacn ? "sACN" : "Art-Net") + T8 (" → ") + (c.target.isNotEmpty() ? c.target : c.sacn ? "Multicast" : "Broadcast");
@@ -985,6 +993,11 @@ void LightView::resized()
     strobe.setBounds (bar.removeFromLeft (110)); bar.removeFromLeft (80);
     master.setBounds (bar.removeFromLeft (220)); bar.removeFromLeft (16);
     status.setBounds (bar);
+    bar = area.removeFromTop (36).reduced (10, 0).withTrimmedBottom (8);
+    store.setBounds (bar.removeFromLeft (100)); bar.removeFromLeft (gap);
+    kind.setBounds (bar.removeFromLeft (150)); bar.removeFromLeft (gap);
+    clear.setBounds (bar.removeFromLeft (150)); bar.removeFromLeft (gap);
+    hint.setBounds (bar);
     tabs.setBounds (area);
 }
 
@@ -998,7 +1011,7 @@ struct LightWindow : juce::DocumentWindow
         setUsingNativeTitleBar (true);
         setContentOwned (new LightView (r, m), true);
         setResizable (true, false);
-        setResizeLimits (1060, 700, 8000, 8000);
+        setResizeLimits (1060, 736, 8000, 8000);
         centreAroundComponent (parent, getWidth(), getHeight());
         setVisible (true);
     }

@@ -139,9 +139,29 @@ void registerAllControls (ControlRegistry& r)
     add ("light.next", T8 ("Nächste Lampe wählen"), K::trigger, 9);
     add ("light.prev", T8 ("Vorige Lampe wählen"), K::trigger, 9);
     add ("light.all", T8 ("Alle Lampen wählen"), K::trigger, 9);
-    add ("light.reset", T8 ("Ausgewählte Lampen zurücksetzen"), K::trigger, 9);
+    add ("light.reset", T8 ("Handwerte der gewählten Lampen aufgeben"), K::trigger, 9);
     for (int p = 0; p < (int) lightParameters.size(); ++p)
         add (lightParameterId (p), T8 ("Gewählte Lampen: ") + T8 (lightParameters[(size_t) p].name), K::continuous, 9);
+    add ("light.clear", T8 ("Alle Handwerte aufgeben"), K::trigger, 10);
+    add ("light.store", T8 ("Speichern: danach Gruppe, Preset, Phaser oder Executor drücken"), K::toggle, 10);
+    add ("light.store.kind", T8 ("Was in ein Preset kommt"), K::stepped, 10, 0.0, 4.0);
+    for (int i = 0; i < numLightGroups; ++i)  add (lightSlotId ("group", i), "Lampengruppe " + juce::String (i + 1), K::trigger, 10);
+    for (int i = 0; i < numLightPresets; ++i) add (lightSlotId ("preset", i), "Licht-Preset " + juce::String (i + 1), K::trigger, 10);
+    for (int i = 0; i < numLightPhasers; ++i) add (lightSlotId ("phaser", i), "Phaser " + juce::String (i + 1) + T8 (" für die gewählten Lampen an/aus"), K::trigger, 11);
+    add ("light.speed", T8 ("Tempo der Phaser: ¼, ½, 1, 2, 4"), K::stepped, 11, 0.0, 4.0, 2.0);
+    add ("light.follow", T8 ("Licht folgt dem Takt der Musik"), K::toggle, 11, 0.0, 1.0, 1.0);
+    add ("light.bpm", T8 ("BPM des Lichts ohne laufenden Song"), K::continuous, 11, 40.0, 240.0, 120.0);
+    add ("light.tap", T8 ("Takt des Lichts tippen"), K::trigger, 11);
+    add ("light.songs", T8 ("Zum Song gespeichertes Licht starten"), K::toggle, 11, 0.0, 1.0, 1.0);
+    for (int i = 0; i < numLightExecutors; ++i)
+    {
+        const auto executor = "Executor " + juce::String (i + 1) + ": ";
+        add (executorId (i, "go"), executor + T8 ("Go (nächster Cue)"), K::trigger, 10);
+        add (executorId (i, "back"), executor + T8 ("Zurück"), K::trigger, 10);
+        add (executorId (i, "off"), executor + "Aus", K::trigger, 10);
+        add (executorId (i, "flash"), executor + T8 ("Flash (solange gedrückt)"), K::trigger, 10);
+        add (executorId (i, "fader"), executor + "Helligkeit", K::continuous, 10, 0.0, 1.0, 1.0);
+    }
 
     add ("controller.shift", "Shift (Controller)", K::trigger, 4);
     add ("controller.learn", "MIDI Learn", K::toggle, 4);

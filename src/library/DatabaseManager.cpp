@@ -115,6 +115,16 @@ void DatabaseManager::migrate()
             CREATE INDEX track_videos_track ON track_videos (track_id);
             PRAGMA user_version = 3;)");
     }
+    if (version < 4)
+    {
+        Transaction t (*this);
+        execute (R"(
+            CREATE TABLE track_lights (
+                id INTEGER PRIMARY KEY, track_id INTEGER NOT NULL REFERENCES tracks (id) ON DELETE CASCADE,
+                song_offset REAL NOT NULL, executor INTEGER NOT NULL, cue INTEGER NOT NULL);
+            CREATE INDEX track_lights_track ON track_lights (track_id);
+            PRAGMA user_version = 4;)");
+    }
 }
 
 void DatabaseManager::fail (const char* what) const

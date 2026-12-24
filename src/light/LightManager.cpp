@@ -8,9 +8,11 @@ namespace dj
 using namespace light;
 
 LightManager::LightManager (ControlRegistry& r, const juce::File& dataDir)
-    : registry (r), file (dataDir.getChildFile ("licht.json")), typeFolder (dataDir.getChildFile ("lampen")), output (r)
+    : registry (r), file (dataDir.getChildFile ("licht.json")), typeFolder (dataDir.getChildFile ("lampen")), tempo (r), output (r)
 {
     registry.markImplemented ("light.*");
+    clock = [] { return juce::Time::getMillisecondCounterHiRes(); };
+    std::copy (phaserTemplates().begin(), phaserTemplates().end(), phasers.begin());
     loadTypes();
     load();
     if (config.cid.isEmpty()) config.cid = juce::Uuid().toString();
@@ -44,15 +46,20 @@ LightManager::LightManager (ControlRegistry& r, const juce::File& dataDir)
     trigger ("light.reset", [this]
     {
         for (auto& f : fixtures)
-            if (isSelected (f.id)) f.reset();
-        reflect();
+            if (isSelected (f.id)) f.release();
         publish (false);
+        reflect();
     });
+    connectShow();
     subscriptions.push_back (registry.subscribe ("light.highlight", [this] (double) { publish (false); }));
     publish (false);
 }
 
-LightManager::~LightManager() { search.reset(); }
+LightManager::~LightManager()
+{
+    stopTimer();
+    search.reset();
+}
 
 //==============================================================================
 const Fixture* LightManager::find (int id) const
@@ -165,6 +172,7 @@ void LightManager::removeSelected()
 {
     std::erase_if (fixtures, [this] (auto& f) { return isSelected (f.id); });
     selection.clear();
+    forgetRemovedFixtures();
     publish (true);
 }
 
@@ -214,18 +222,38 @@ void LightManager::apply (int parameter, double value)
     shown[(size_t) parameter] = value;
     bool any = false;
     for (auto& f : fixtures)
-        if (isSelected (f.id)) any = setParameter (f, parameter, value) || any;
+        if (isSelected (f.id) && setParameter (f, parameter, value))
+        {
+            const auto channels = channelsFor (f, parameter);
+            const auto touchOf = [&f] (int i) -> Touch& { return i < 0 ? f.dimmerTouched : f.touched[(size_t) i]; };
+            for (const int i : channels)
+            {
+                auto& t = touchOf (i);
+                if (t.state == Touch::hand && t.wave != nullptr && t.wave->relative && i >= 0) t.base = (double) f.values[(size_t) i];     // nur die Mitte der Bewegung verschieben
+                else f.touch ({ i });
+            }
+            // Farbe und Position gehören zusammen: Ein Cue soll nicht nur den Rotanteil enthalten.
+            for (const auto& linked : { std::pair { 2, 7 }, std::pair { 8, 9 } })
+                if (parameter >= linked.first && parameter <= linked.second)
+                    for (int p = linked.first; p <= linked.second; ++p)
+                        for (const int i : channelsFor (f, p))
+                            if (const auto& t = touchOf (i); std::find (channels.begin(), channels.end(), i) == channels.end()
+                                                             && (t.state != Touch::hand || (t.wave != nullptr && ! t.wave->relative))) f.touch ({ i });
+            any = true;
+        }
     if (any) publish (false);
 }
 
-void LightManager::reflect()
+/** Ohne force bleiben Regler in Ruhe, an denen gerade jemand dreht. */
+void LightManager::reflect (bool force)
 {
     for (size_t p = 0; p < lightParameters.size(); ++p)
         for (const int id : selection)
             if (const auto* f = find (id))
-                if (const auto v = getParameter (*f, (int) p))
+                if (const auto v = f->isAnimated() ? getParameter (withBases (*f), (int) p) : getParameter (*f, (int) p))
                 {
                     auto& c = registry.get (lightParameterId ((int) p));
+                    if (! force && ! juce::exactlyEqual (c.get(), shown[p])) break;
                     c.set (*v);
                     shown[p] = c.get();
                     break;
@@ -238,7 +266,11 @@ void LightManager::setChannel (int channel, juce::uint32 value)
     if (reference == nullptr || reference->mode == nullptr || ! juce::isPositiveAndBelow (channel, (int) reference->values.size())) return;
     const auto mode = reference->mode;
     for (auto& f : fixtures)
-        if (isSelected (f.id) && f.mode == mode) f.values[(size_t) channel] = juce::jmin (value, mode->channels[(size_t) channel].maximum());
+        if (isSelected (f.id) && f.mode == mode)
+        {
+            f.values[(size_t) channel] = juce::jmin (value, mode->channels[(size_t) channel].maximum());
+            f.touch ({ channel });
+        }
     reflect();
     publish (false);
 }
@@ -289,8 +321,10 @@ void LightManager::bindModes()
         const auto type = findType (f.typeKey);
         const auto mode = type != nullptr ? type->findMode (f.modeName) : nullptr;
         if (mode == f.mode) continue;
+        const auto hand = takeHand (f, Category::all);
         f.mode = mode;
         f.reset();
+        applyByHand (f, hand);
     }
 }
 
@@ -407,8 +441,15 @@ std::vector<ArtNode> LightManager::getNodes (juce::String& error) const
 //==============================================================================
 void LightManager::publish (bool patchChanged)
 {
+    if (patchChanged) rebuildLayers();
+    for (auto& f : fixtures) bindWaves (f, phasers);
+    compose (fixtures, layers, moment());
     auto s = std::make_shared<LightScene>();
     s->fixtures = fixtures;
+    s->layers = layers;
+    s->tempo = &tempo;
+    s->animated = std::any_of (fixtures.begin(), fixtures.end(), [] (auto& f) { return f.isAnimated(); });
+    if (s->animated) startTimer (25);
     s->config = config;
     const bool highlight = registry.get ("light.highlight").isOn();
     for (auto& f : s->fixtures) f.highlight = highlight && isSelected (f.id);
@@ -460,6 +501,7 @@ void LightManager::load()
             fixtures.push_back (std::move (f));
         }
     bindModes();
+    loadShow (root["show"]);
 }
 
 void LightManager::save()
@@ -489,6 +531,7 @@ void LightManager::save()
         o->setProperty ("tiltUmgekehrt", f.invertTilt);
     }
     root->setProperty ("lampen", list);
+    saveShow (*root);
     if (juce::var old; readObject (file, old)) file.copyFileTo (file.getSiblingFile (file.getFileName() + ".bak"));
     if (file.getParentDirectory().createDirectory().failed() || ! file.replaceWithText (juce::JSON::toString (value)))
         if (onMessage) onMessage (T8 ("Die Lichteinstellungen konnten nicht gespeichert werden: ") + file.getFullPathName());

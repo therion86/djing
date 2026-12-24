@@ -13,6 +13,52 @@ Verbindlich ist die Ansicht *Einstellungen → Funktionsstatus*: Sie wird zur La
 | 7 | Projektionsmapping | **fertig**, auf zwei Monitoren geprüft; Probe mit echten Projektoren offen |
 | 8 | Optimierung, Stabilitäts- und Hardwaretests, Paket | **fertig**, längerer echter Auftritt offen |
 | 9 | Licht: Art-Net, sACN, Patch, Lampenbibliothek mit GDTF | **fertig**, noch an keinem Node und keiner Lampe geprüft |
+| 10 | Licht: Gruppen, Presets, Cues, Executoren | **fertig**, noch an keiner Lampe geprüft |
+| 11 | Licht: Phaser im Takt, fertige Effekte, Licht zum Song | **fertig**, noch an keiner Lampe geprüft |
+
+## Phase 11 im Detail
+
+Funktioniert: 24 Phaser-Plätze, 16 davon mit fertigen Effekten belegt; je bis zu 32 Schritte mit Breite und Übergang, Verteilung, Gruppen, Blöcke, Flügel, vier Laufrichtungen, drei Kurven; Dimmer, Farbe, Position und Strahl;
+Position relativ oder absolut; Speichern in Presets und Cues; Änderungen wirken überall; Live-Vorschau; Takt vom Tempo-Master, von Hand oder getippt, Tempofaktor ¼ bis 4; Licht zum Song mit beliebig vielen Einsätzen.
+
+| Geprüft (24.12.2026, zweiter PC) | Ergebnis |
+|---|---|
+| Verlauf, Verteilung, alle 16 Vorgaben, Speichern, Neustart, Blitzgrenze (Rechentest) | bestanden |
+| Phaser als Art-Net-Pakete über den eigenen PC (127.0.0.1) | bestanden |
+| Laufendes Deck bis zum Licht (Testsong mit 125 BPM, ohne Soundkarte): Takt, Sprung vor und zurück, Einsätze, Weiterlaufen nach dem Stopp | Abweichung unter 0,06 Schlägen, Einsätze richtig |
+| Musikbibliothek ohne Lichteinsätze (Stand 1.2.0) wird erweitert, der Track bleibt erhalten (Testdatenbank) | bestanden |
+| 200 Lampen mit Phaser auf drei Farben | 0,086 ms je Bild von 25 ms |
+| Seite *Phaser* und Fenster *Licht zum Song* über die echten Bedienelemente | bestanden |
+
+**Nicht geprüft:** echte Lampen und Node (Aussehen der Effekte, Verzögerung zwischen Ton und Licht), Bedienung über einen MIDI-Controller, Belastungstest mit laufenden Phasern.
+
+Grenzen:
+- Die Reihenfolge der Lampen ist die im Patch, nicht die der Auswahl.
+- Schritte kennen keine eigene Beschleunigung wie bei MA3, nur Übergang und eine Kurve für den ganzen Phaser.
+- Alle Phaser teilen einen Takt; das Tempo unterscheidet sich über die Dauer in Schlägen.
+- Je Kanal läuft nur ein Phaser.
+- Ist das Beatgrid eines Songs falsch, liegt auch das Licht daneben.
+- Springt man vor den ersten Lichteinsatz eines Songs zurück, bleibt das Licht stehen.
+- Ohne Strobe-Freigabe gilt die Grenze von drei Blitzen je Sekunde für jede Lampe einzeln, nicht für alle zusammen.
+
+## Phase 10 im Detail
+
+Funktioniert: 16 Gruppen, 32 Presets (alles oder nur Dimmer, Farbe, Position, Strahl), 8 Executoren mit je bis zu 500 Cues; Fade, automatisches Weiterschalten, Wiederholen, Go, Zurück, Aus, Flash und Fader;
+Cues benennen, ordnen, ersetzen, ergänzen, löschen und zum Bearbeiten laden; ein geändertes Preset ändert alle Cues, die es benutzen; Speichern in `licht.json`. Alle Tasten und Fader sind Einträge der ControlRegistry.
+
+| Geprüft (24.12.2026, zweiter PC) | Ergebnis |
+|---|---|
+| Speichern, Abrufen, Überblenden, Zusammenspiel zweier Executoren, Flash, Folgen, Lampenwechsel, Neustart (Rechentest mit gestellter Uhr) | bestanden |
+| Überblendung als Art-Net-Pakete über den eigenen PC (127.0.0.1), Fader und Blackout währenddessen | bestanden |
+| Seite *Show* über die echten Tasten samt Rückfrage beim Überschreiben, bei 1060 × 736 und 1240 × 816 | bestanden |
+
+**Nicht geprüft:** echte Lampen und Node, Bedienung über einen MIDI-Controller, Belastungstest mit laufenden Executoren, die Dialoge *Umbenennen* und *Löschen*.
+
+Grenzen:
+- Eine Zeit je Cue; keine getrennten Zeiten für Helligkeit und Farbe, keine Verzögerung.
+- Bewegungen im Dunkeln werden nicht vorgezogen: Startet ein Cue eine dunkle Lampe an neuer Stelle, sieht man die Fahrt.
+- Automatische Folgen schalten höchstens alle 0,2 s weiter, damit sie die Strobosperre nicht umgehen. *Flash* und schnelles Go von Hand begrenzt Djing nicht.
+- Wird während einer Überblendung ein Preset, ein Cue-Inhalt oder der Patch geändert, springt sie ans Ende.
 
 ## Phase 9 im Detail
 
@@ -30,7 +76,7 @@ Steuern der gewählten Lampen über Farbfeld, Positionsfeld, 18 Regler und alle 
 **Nicht geprüft:** grandMA3 4Port Node (auch nicht, ob er auf die Suche antwortet), echte Lampen, echte GDTF-Dateien von Herstellern (nur eine selbst geschriebene Testdatei), Broadcast und Multicast über ein echtes Netz, Belastungstest mit Lichtausgabe.
 
 Grenzen:
-- Eingestellte Werte gelten bis zum Beenden. Presets, Cues und Effekte folgen in Phase 10 und 11.
+- Handwerte gelten bis zum Beenden, gespeichert wird über Presets und Cues.
 - Pixel einer Leiste lassen sich nur einzeln über die Kanalliste, sonst gemeinsam steuern.
 - dot2-Dateien sind nicht geprüft. grandMA3-XML wird nicht gelesen, Djing verweist auf den GDTF-Export.
 - GDTF-Modi mit mehreren Startadressen werden nicht unterstützt, Djing meldet sie.
@@ -203,7 +249,7 @@ Liegt die Videoausgabe auf demselben Bildschirm, erscheint der Titel stattdessen
   Laden während der Wiedergabe (ohne Speicheranforderung im Audio-Thread), Analyse, Sync, Loops, Cues, Effekte,
   Controller (MIDI, HID-Berichte, Anlernen, Soft Takeover, LEDs, Jogwheel, Speichern),
   Bibliothek (Import, Neustart, verschobene Dateien, beschädigte Datenbank, 30 000 Tracks, Musikordner, Originaldateien unverändert), Audio-Setups
-- Licht: Berechnung der DMX-Werte, GDTF, Pakete, Patch, Bedienung über die Registry, Senden an den eigenen PC
+- Licht: Berechnung der DMX-Werte, GDTF und grandMA2, Pakete, Patch, Gruppen, Presets, Cues, Überblendungen, Phaser, Takt und Licht zum Song, Bedienung über die Registry, Senden an den eigenen PC
 - Video: Dekoder auf GPU und CPU mit nummerierten Bildern, Compositor pixelgenau, Zeitrechnung, Engine mit laufendem Audio, Zuordnung und Speichern
 - `DjingTests --write-video <Datei> <Breite> <Höhe> <Bilder/s> <Sekunden>` erzeugt ein Testvideo, `DjingTests --video-load <Songvideo> <Clip> <Monitor[,Monitor] oder -> <Sekunden>` misst die Bildrate unter Last
 - `DjingTests --list-devices` und `DjingTests --device-test <Treiber> <Gerät> [--loopback] [--silent]`: Test am echten Gerät

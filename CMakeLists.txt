@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Djing VERSION 1.1.0 LANGUAGES C CXX)
+project(Djing VERSION 1.3.0 LANGUAGES C CXX)
 
 # Djing wird nie ins System installiert; auch "install" bliebe im Projekt.
 set(CMAKE_INSTALL_PREFIX "${CMAKE_BINARY_DIR}/install" CACHE PATH "" FORCE)
@@ -60,8 +60,12 @@ set(DJING_CORE_SOURCES
     src/light/Fixture.cpp
     src/light/Gdtf.cpp
     src/light/MaFixture.cpp
+    src/light/Phaser.cpp
+    src/light/Playback.cpp
     src/light/DmxOutput.cpp
     src/light/LightManager.cpp
+    src/light/LightShow.cpp
+    src/light/LightSync.cpp
     src/controllers/Mapping.cpp
     src/controllers/HidDevice.cpp
     src/controllers/ControllerProfile.cpp
@@ -90,6 +94,9 @@ target_sources(Djing PRIVATE
     src/ui/VideoPage.cpp
     src/ui/MappingEditor.cpp
     src/ui/LightWindow.cpp
+    src/ui/LightShowPage.cpp
+    src/ui/PhaserPage.cpp
+    src/ui/SongLightEditor.cpp
     src/ui/Bars.cpp
     src/ui/SettingsView.cpp
     src/ui/MainComponent.cpp

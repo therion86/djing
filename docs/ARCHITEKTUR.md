@@ -92,6 +92,15 @@ Ein `Mapping` ist ein reiner Datensatz (Ausgänge, Flächen, Masken), der mit de
 - **grandMA2:** `.xml` und `.xmlp` (dasselbe XML, gzip mit kurzem Kopf). MA-Attribute werden in GDTF-Namen übersetzt; Farben mit umgekehrtem Bereich sind CMY. Hängt eine Funktion vom Wert eines anderen Kanals ab, gilt die Fassung zu dessen Standardwert. Die Bibliothek von MA wird nur gelesen und nur einzeln in den Datenordner kopiert; sie gehört nicht ins Repository oder Paket.
 - **Teile ohne Dimmerkanal** (z. B. Pixel neben einem gedimmten Weiß) dimmt Djing über ihre Farben (`softDimmed`). Bei Blackout gehen alle Farben und Dimmer auf dunkel.
 - **Bedienung:** Die Menge der Controls ist fest, die der Lampen nicht. Deshalb wirken `light.sel.*` auf die ausgewählten Lampen; nach einem Wechsel der Auswahl zeigen die Regler die erste Lampe, ohne etwas zu verändern.
+- **Herkunft der Werte:** Jeder Kanal hat einen Ruhewert, darüber liegen die laufenden Executoren, ganz oben die Handwerte. `Touch` merkt sich je Kanal, woher der Wert kommt. Wer eine Farbe oder Pan/Tilt anfasst, übernimmt alle Farb- bzw. Positionskanäle, damit ein Cue nicht nur den Rotanteil enthält.
+- **Executoren mischen:** Bei der Helligkeit gewinnt der höchste Wert, sonst der zuletzt gestartete Executor. Der Fader dimmt nur. Beim Ausschalten halten Farbe und Position, bis es dunkel ist.
+- **Überblenden:** `LightManager` löst einen Cue in eine unveränderliche `Layer` auf (Kanal, Start, Ziel). Der Sende-Thread rechnet daraus jedes Bild und liest Fader und Flash direkt aus der Registry, Überblendungen laufen also auch bei blockierter Oberfläche. Automatisches Weiterschalten macht der Message-Thread. Räder, Shutter und Programme springen, weil Zwischenwerte fremde Farben oder Blitze zeigen.
+- **Cues** bauen aufeinander auf (Tracking wie bei MA): Ein Wert gilt, bis ein späterer Cue ihn ändert. Gespeichert wird je Lampe unter `Channel::key` mit Werten von 0 bis 1, dadurch überstehen Cues einen Wechsel des Lampenmodus.
+- **Presets:** Ein Cue speichert Wert und Preset-Nummer. Beim Überschreiben eines Presets werden alle abgeleiteten Werte nachgezogen; der Sende-Thread kennt keine Presets.
+- **Phaser** (`Phaser.h`): Schritte mit Bedienwerten statt DMX-Werten, daher passt ein Phaser auf jede Lampe. Handwerte, Presets und Cues speichern nur Grundwert, Platz und Stellung der Lampe (`Fx`). `makeWave` rechnet das je Kanal in eine unveränderliche `Wave` um, der Sende-Thread wertet sie je Bild aus. Er braucht dafür weder Oberfläche noch Sperren außer der kurzen in `Tempo`.
+- **Blitzgrenze:** `Wave::at` halbiert ohne Strobe-Freigabe das Tempo, bis höchstens drei Blitze je Sekunde bleiben. Halbieren hält das Licht auf dem Beat.
+- **Takt:** `LightSync` liest alle 25 ms Position und Tempo des tonangebenden Decks, zieht die Audio-Latenz ab und stellt `Tempo` nach. Dazwischen rechnet der Sende-Thread selbst weiter. Der Audio-Thread ist unbeteiligt, er veröffentlicht nur wie bisher seine Position.
+- **Licht zum Song:** Einsätze liegen in der Tabelle `track_lights` (Datenbank-Version 4) und verweisen auf die feste `Cue::id`, nicht auf die Nummer; Umsortieren schadet also nicht. `SongFollower` leitet den Zustand allein aus der Songposition ab, Sprünge brauchen keinen Sonderfall.
 
 ## Threads (Ziel)
 
@@ -142,7 +151,7 @@ Hintergrund-Threads. Verschobene Dateien erkennt ein Fingerabdruck aus Größe u
 | `src/video` ClipPlayer, VideoCompositor, VideoSync, VideoEngine, VideoManager | Dekoder, Bildmischung, Zeitrechnung, Render-Thread, Verwaltung | vorhanden |
 | `src/video` ProjectionMapping, MappingRenderer | Flächen, Masken und Ausgänge als Daten; Zeichnen auf der Grafikkarte | vorhanden |
 | `src/ui` MappingEditor | Bearbeiten mit der Maus | vorhanden |
-| `src/light` Fixture, Gdtf, MaFixture, DmxOutput, LightManager | Lampenmodell, Import von GDTF und grandMA2, Art-Net/sACN, Patch und Auswahl | vorhanden |
-| `src/ui` LightWindow | Lichtfenster | vorhanden |
+| `src/light` Fixture, Gdtf, MaFixture, Playback, Phaser, DmxOutput, LightManager (dazu LightShow.cpp), LightSync | Lampenmodell, Import von GDTF und grandMA2, Presets, Cues und Überblendung, Phaser, Takt und Licht zum Song, Art-Net/sACN, Patch und Auswahl | vorhanden |
+| `src/ui` LightWindow, LightShowPage, PhaserPage, SongLightEditor, LightUi | Lichtfenster, Licht zum Song | vorhanden |
 
 Künftige Module werden erst mit ihrer Implementierung angelegt; es gibt keine leeren Platzhalterklassen.

@@ -20,6 +20,7 @@ struct ChannelFunction
 struct Channel
 {
     juce::String name;
+    juce::String key;                           // eindeutig im Modus, z. B. "Pan" oder "ColorAdd_R#2"; finish() vergibt ihn
     std::vector<int> offsets;                   // Adressen ab 1 innerhalb der Lampe, grob zuerst; bis zu vier
     juce::uint32 standard = 0;
     juce::uint32 open = 0;                      // Shutter offen, kein Blitzen; sonst gleich standard
@@ -85,6 +86,27 @@ juce::File findMaLibrary();
 juce::var typeToVar (const FixtureType&);       // nur eigene Typen
 std::shared_ptr<const FixtureType> typeFromVar (const juce::var&);
 
+
+struct Wave;
+/** Verweis eines Kanals auf seinen Phaser. */
+struct Fx
+{
+    int phaser = 0;                             // Platznummer ab 1, 0 = kein Effekt
+    int index = 0, count = 1;                   // Stelle der Lampe in der Auswahl
+    bool operator== (const Fx&) const = default;
+};
+
+/** Woher der Wert eines Kanals kommt. */
+struct Touch
+{
+    enum State : juce::uint8 { none, hand, cue };
+    State state = none;
+    int preset = 0;                             // bei hand: Platznummer des Presets, sonst 0
+    Fx fx;                                      // bei hand
+    std::shared_ptr<const Wave> wave;           // fertig gerechneter Phaser; ohne ihn steht der Wert
+    double base = 0.0;                          // mit wave: Grundwert, auch wenn values gerade etwas anderes zeigt
+};
+
 /** Eine Lampe an ihrer DMX-Adresse samt aktueller Werte. */
 struct Fixture
 {
@@ -95,8 +117,14 @@ struct Fixture
     bool invertPan = false, invertTilt = false, highlight = false;
     double virtualDimmer = 0.0;                 // für Lampen ohne eigenen Dimmerkanal
     std::vector<juce::uint32> values;           // je Kanal
+    std::vector<Touch> touched;                 // je Kanal
+    Touch dimmerTouched;                        // für virtualDimmer
 
-    void reset();
+    void reset();                               // Ruhewerte, nichts mehr von Hand
+    void release();                             // Handwerte aufgeben, Werte bleiben bis zur nächsten Berechnung
+    void touch (const std::vector<int>& channels, int preset = 0);     // -1 = virtualDimmer
+    bool isTouched() const;
+    bool isAnimated() const;                    // Handwerte mit laufendem Phaser
     int lastAddress() const { return address + (mode != nullptr ? mode->footprint : 1) - 1; }
 };
 
@@ -104,6 +132,15 @@ struct Fixture
 bool supports (const Fixture&, int parameter);
 bool setParameter (Fixture&, int parameter, double value);
 std::optional<double> getParameter (const Fixture&, int parameter);
+/** Kanäle, die ein Bedienwert stellt; -1 = virtualDimmer. */
+std::vector<int> channelsFor (const Fixture&, int parameter);
+
+/** Räder, Shutter und Programme springen: Zwischenwerte zeigten sonst fremde Farben oder Blitze. */
+bool fades (const juce::String& attribute);
+// Helligkeit eines Dimmerkanals von 0 bis 1, auch bei umgekehrtem Dimmer
+bool isDimmerValue (const Channel&, juce::uint32 raw);
+double dimmerLevel (const Channel&, juce::uint32 raw);
+juce::uint32 dimmerRaw (const Channel&, double level);
 
 using Universe = std::array<juce::uint8, 512>;
 struct RenderOptions { double master = 1.0; bool blackout = false, strobe = false; };

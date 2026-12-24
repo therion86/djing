@@ -4,7 +4,8 @@
 
 namespace dj
 {
-constexpr int numDecks = 4, numHotCues = 8, numFxUnits = 2, numFxParams = 3, numVideoLayers = 3, numClipColumns = 8;
+constexpr int numDecks = 4, numHotCues = 8, numFxUnits = 2, numFxParams = 3, numVideoLayers = 3, numClipColumns = 8,
+              numLightGroups = 16, numLightPresets = 32, numLightExecutors = 8, numLightPhasers = 24;
 
 /** Registriert sämtliche geplanten Bedienelemente. Ob sie funktionieren, sagt Control::isImplemented(). */
 void registerAllControls (ControlRegistry&);
@@ -25,4 +26,6 @@ constexpr std::array<LightParameter, 18> lightParameters { {
     { "amber", "Amber", "AMBER" }, { "uv", "UV", "UV" }, { "pan", "Pan", "PAN" }, { "tilt", "Tilt", "TILT" }, { "zoom", "Zoom", "ZOOM" }, { "focus", "Fokus", "FOKUS" },
     { "iris", "Iris", "IRIS" }, { "color", "Farbrad", "FARBRAD" }, { "gobo", "Gobo", "GOBO" }, { "prism", "Prisma", "PRISMA" }, { "frost", "Frost", "FROST" }, { "fog", "Nebel", "NEBEL" } } };
 inline juce::String lightParameterId (int index) { return juce::String ("light.sel.") + lightParameters[(size_t) index].id; }
+inline juce::String lightSlotId (const juce::String& kind, int index) { return "light." + kind + "." + juce::String (index + 1); }      // "group", "preset" oder "phaser"
+inline juce::String executorId (int index, const juce::String& what) { return "light.exec." + juce::String (index + 1) + "." + what; }
 }

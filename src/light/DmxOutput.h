@@ -1,5 +1,5 @@
 #pragma once
-#include "Fixture.h"
+#include "Playback.h"
 #include "core/ControlRegistry.h"
 #include <map>
 #include <mutex>
@@ -41,6 +41,9 @@ std::vector<ArtNode> findArtNodes (int milliseconds, const std::function<bool()>
 struct LightScene
 {
     std::vector<Fixture> fixtures;
+    Layers layers;                              // laufende Executoren, zuletzt gestarteter hinten
+    bool animated = false;                      // Handwerte mit Phaser: jedes Bild neu rechnen
+    const Tempo* tempo = nullptr;               // überlebt die Szene
     OutputConfig config;
 };
 
