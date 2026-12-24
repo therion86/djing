@@ -42,11 +42,12 @@ jobs:
       - name: Tests ohne Grafikkarte
         run: |
           $exe = (Get-ChildItem build\release -Recurse -Filter DjingTests.exe | Select-Object -First 1).FullName
-          $name = ''
+          $name = ''; $before = @()
           & $exe --ohne-bild | ForEach-Object {
             $_
             if ($_ -match '^Starting tests in: (.*)') { $name = $Matches[1] }
-            if ($_ -match '^!!!') { "::error title=Test gescheitert::$name $_" }
+            if ($_ -match '^!!!') { "::error title=Test gescheitert::$name $_ | Davor: $($before -join ' / ')" }
+            $before = @($before + "$_" | Select-Object -Last 4)
           }
           if ($LASTEXITCODE -ne 0) { throw "Tests fehlgeschlagen (Code $LASTEXITCODE)." }
 
