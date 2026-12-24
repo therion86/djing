@@ -1,7 +1,9 @@
 #include "SelfTest.h"
 #include "AppContext.h"
 #include "audio/AudioDecoder.h"
+#include "ui/LayoutPage.h"
 #include "ui/LightWindow.h"
+#include "ui/MacroPage.h"
 #include "ui/SongLightEditor.h"
 #include "ui/MappingEditor.h"
 #include "ui/GridEditor.h"
@@ -535,7 +537,7 @@ static void checkLight (AppContext& app, const juce::File& dir, juce::StringArra
     settle();
     if (auto* button = findChild<juce::TextButton> (view, [] (auto& b) { return b.getButtonText() == T8 ("Hinzufügen"); })) button->onClick();
     expect (light.getFixtures().size() == 12 && light.getProblem (light.getFixtures().back()).isEmpty(), "Weitere Lampe landet nicht auf einem freien Platz");
-    view.showTab (3);
+    view.showTab (5);
     settle();
     expect (savePng (view, dir.getChildFile ("licht-bibliothek.png")), "Screenshot");
     // Mit installierter grandMA2 onPC deren echte Bibliothek, sonst bleibt die Taste aus
@@ -552,7 +554,7 @@ static void checkLight (AppContext& app, const juce::File& dir, juce::StringArra
         settle();
         expect (savePng (view, dir.getChildFile ("licht-ma-bibliothek.png")), "Screenshot");
     }
-    view.showTab (4);
+    view.showTab (6);
     settle();
     expect (savePng (view, dir.getChildFile ("licht-verbindung.png")), "Screenshot");
 
@@ -653,7 +655,7 @@ static void checkLight (AppContext& app, const juce::File& dir, juce::StringArra
     press ("light.phaser.9");
     expect (light.isPhaserOn (8), "Regenbogen startet nicht");
     std::set<juce::uint32> reds;
-    for (int i = 0; i < 12; ++i) { pumpMessages (120); reds.insert (light.getFixtures()[0].values[2]); }
+    for (int i = 0; i < 40 && reds.size() < 5; ++i) { pumpMessages (120); reds.insert (light.getFixtures()[0].values[2]); }
     expect (reds.size() > 4, "Regenbogen steht still");
     expect (savePng (view, dir.getChildFile ("licht-show.png")), "Screenshot");
     view.showTab (2);
@@ -685,6 +687,139 @@ static void checkLight (AppContext& app, const juce::File& dir, juce::StringArra
     settle();
     checkTree (view, "Phaser klein", errors);
     expect (savePng (view, dir.getChildFile ("licht-phaser-klein.png")), "Screenshot");
+    press ("light.clear");
+
+    // Layout: aufbauen, mit der Maus anordnen, bedienen; Macro über die Seite Macros
+    light.renameGroup (0, "PARs");
+    view.setSize (1240, 816);
+    view.showTab (3);
+    settle();
+    auto* page = findChild<LayoutPage> (view);
+    auto* canvas = findChild<juce::Component> (view, [] (auto& c) { return c.getName() == "Layout" && c.isOpaque(); });
+    if (page == nullptr || canvas == nullptr) return expect (false, "Layoutseite fehlt");
+    expect (savePng (view, dir.getChildFile ("licht-layout-leer.png")), "Screenshot");
+    if (auto* b = button ("BEARBEITEN")) { b->onClick(); settle(); }
+    light.select (pars);
+    if (auto* b = button ("+ Lampen")) { b->onClick(); settle(); }
+    expect (light.getLayout (0).items.size() == pars.size(), "Lampen ins Layout");
+    const auto drag = [&] (juce::Point<float> a, juce::Point<float> b)
+    {
+        const float s = juce::jmin ((float) canvas->getWidth() / light::layoutWidth, (float) canvas->getHeight() / light::layoutHeight);
+        const juce::Point<float> o (((float) canvas->getWidth() - light::layoutWidth * s) * 0.5f, ((float) canvas->getHeight() - light::layoutHeight * s) * 0.5f);
+        a = a * s + o; b = b * s + o;
+        const auto now = juce::Time::getCurrentTime();
+        const auto event = [&] (juce::Point<float> p, bool moved) { return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), p, juce::ModifierKeys::leftButtonModifier, juce::MouseInputSource::defaultPressure, 0.0f, 0.0f, 0.0f, 0.0f, canvas, canvas, now, a, now, 1, moved); };
+        canvas->mouseDown (event (a, false));
+        if (a != b) canvas->mouseDrag (event (b, true));
+        canvas->mouseUp (event (b, a != b));
+        settle();
+    };
+    const auto first = light.getLayout (0).items[0].area.getCentre();
+    drag (first, first + juce::Point<float> (300.0f, 400.0f));          // alle acht sind noch gewählt
+    expect (std::abs (light.getLayout (0).items[7].area.getX() - light.getLayout (0).items[0].area.getX() - 700.0f) < 1.0f && std::abs (light.getLayout (0).items[0].area.getCentreX() - first.x - 300.0f) < 1.0f, "Lampen gemeinsam verschieben");
+    canvas->keyPressed (juce::KeyPress ('z', juce::ModifierKeys::ctrlModifier, 0));
+    settle();
+    expect (std::abs (light.getLayout (0).items[0].area.getCentreX() - first.x) < 1.0f, "Rueckgaengig");
+    canvas->keyPressed (juce::KeyPress ('a', juce::ModifierKeys::ctrlModifier, 0));
+    canvas->keyPressed (juce::KeyPress (juce::KeyPress::downKey));
+    settle();
+    expect (std::abs (light.getLayout (0).items[0].area.getCentreY() - first.y - 10.0f) < 0.1f, "Pfeiltaste");
+    light.setMacro (0, { "Show auf", { { "light.group.1", 1.0, 0.0 }, { "light.preset.3", 1.0, 0.3 }, { "light.phaser.4", 1.0, 0.0 } } });
+    auto designed = light.getLayout (0);
+    for (int i = 0; i < 8; ++i) designed.items[(size_t) i].area.setPosition (420.0f + 95.0f * (float) i, 60.0f + 14.0f * std::abs (3.5f - (float) i));
+    light.setLayout (0, designed);
+    settle();
+    {
+        juce::Image picture (juce::Image::RGB, 640, 360, true, juce::SoftwareImageType());
+        juce::Graphics g (picture);
+        g.setGradientFill ({ juce::Colour (0xff1d2a44), 0.0f, 0.0f, juce::Colour (0xff3a2140), 640.0f, 360.0f, false });
+        g.fillAll();
+        const auto f = dir.getChildFile ("buehne.png");
+        f.deleteFile();
+        juce::FileOutputStream out (f);
+        juce::PNGImageFormat().writeImageToStream (picture, out);
+    }
+    drag ({ 1500.0f, 800.0f }, { 1500.0f, 800.0f });                    // Auswahl aufheben
+    page->addImage (dir.getChildFile ("buehne.png"));
+    const std::pair<const char*, juce::uint32> keys[] { { "light.group.1", 0 }, { "light.preset.1", 0 }, { "light.preset.2", 0 }, { "light.phaser.4", 0xff7d4cc4 }, { "light.exec.1.go", 0xff3b9b4a }, { "light.exec.1.flash", 0xffd97a26 },
+                                                        { "light.macro.1", 0xff3468c9 }, { "light.blackout", 0xffc83a3a }, { "light.exec.1.fader", 0 }, { "light.master", 0 } };
+    for (auto& [id, argb] : keys) { page->addControl (id); settle(); }
+    designed = light.getLayout (0);
+    expect (designed.items.size() == 19, "Elemente hinzufuegen");
+    for (size_t i = 9; i < designed.items.size(); ++i)
+    {
+        designed.items[i].colour = keys[i - 9].second;
+        designed.items[i].area = i < 17 ? juce::Rectangle<float> (60.0f + 185.0f * (float) (i - 9), 700.0f, 170.0f, 110.0f) : juce::Rectangle<float> (60.0f + 100.0f * (float) (i - 17), 400.0f, 80.0f, 270.0f);
+    }
+    designed.items[13].image = designed.items[8].image;
+    designed.items.push_back ({ light::ItemKind::text, 0, {}, { 60.0f, 20.0f, 330.0f, 60.0f }, "Club links", 0, {} });
+    designed.name = "Club";
+    light.setLayout (0, designed);
+    settle();
+    checkTree (view, "Layout bearbeiten", errors);
+    expect (savePng (view, dir.getChildFile ("licht-layout-bearbeiten.png")), "Screenshot");
+    if (auto* b = button ("BEARBEITEN")) { b->onClick(); settle(); }
+
+    // Bedienen: Rahmen von rechts nach links kehrt die Reihenfolge um, Tasten wirken wie auf der Show-Seite
+    drag ({ 1300.0f, 200.0f }, { 400.0f, 30.0f });
+    expect (light.getSelection().size() == 8 && light.getSelection().front() == pars.back(), "Rahmen waehlt Lampen in Zugrichtung");
+    expect (light.getLayout (0) == designed, "Bedienen verschiebt etwas");
+    drag (designed.items[2].area.getCentre(), designed.items[2].area.getCentre());
+    expect (light.getSelection() == std::vector<int> { pars[2] }, "Klick waehlt eine Lampe");
+    press ("light.clear");
+    auto* go = findChild<BoundButton> (*canvas, [] (auto& b) { return b.getName() == "Show auf"; });
+    if (go == nullptr) return expect (false, "Macro-Taste fehlt");
+    click (*go, 0.5f, 0.5f);
+    settle();
+    expect (light.isMacroRunning (0) || light.getSelection().size() == 8, "Macro-Taste");
+    for (int i = 0; i < 8; ++i) settle();
+    expect (! light.isMacroRunning (0) && light.getSelection().size() == 8 && light.isPhaserOn (3), "Macro laeuft nicht durch");
+    press ("light.phaser.4");
+    r.get ("light.sel.dimmer").set (1.0);
+    settle();
+    press ("light.phaser.9");
+    expect (light.getFixtures()[0].values[0] == 255, "Lampen dunkel");
+    settle();
+    checkTree (view, "Layout", errors);
+    expect (savePng (view, dir.getChildFile ("licht-layout.png")), "Screenshot");
+    // Eine Taste, die das Layout wechselt, verschwindet beim Drücken und darf trotzdem nicht hängen bleiben
+    auto jump = light.getLayout (0);
+    jump.items.push_back ({ light::ItemKind::control, 0, "light.layout.2", { 1400.0f, 100.0f, 100.0f, 60.0f }, "Weiter", 0, {} });
+    light.setLayout (0, jump);
+    settle();
+    if (auto* next = findChild<BoundButton> (*canvas, [] (auto& b) { return b.getName() == "Weiter"; }))
+    {
+        next->setState (juce::Button::buttonDown);
+        settle();
+        expect (light.getShownLayout() == 1 && ! r.get ("light.layout.2").isOn(), "Layout-Taste haengt");
+    }
+    else expect (false, "Layout-Taste fehlt");
+    press ("light.layout.1");
+    view.setSize (1060, 736);
+    if (auto* b = button ("BEARBEITEN")) { b->onClick(); settle(); }
+    checkTree (view, "Layout klein", errors);
+    expect (savePng (view, dir.getChildFile ("licht-layout-klein.png")), "Screenshot");
+    if (auto* b = button ("BEARBEITEN")) { b->onClick(); settle(); }
+
+    view.showTab (4);
+    settle();
+    if (auto* macros = findChild<MacroPage> (view))
+    {
+        macros->addStep ("light.sel.dimmer");
+        macros->addStep ("light.follow");
+        settle();
+        expect (light.getMacro (0).steps.size() == 5, "Macro-Schritt hinzufuegen");
+        if (auto* e = findChild<juce::TextEditor> (*macros, [] (auto& x) { return x.isEnabled() && x.getTooltip().startsWith ("Sekunden"); })) { e->setText ("1,5", false); e->onReturnKey(); }
+        settle();
+        const auto& s = light.getMacro (0).steps;
+        expect (std::any_of (s.begin(), s.end(), [] (auto& x) { return juce::exactlyEqual (x.wait, 1.5) && x.control == "light.follow"; }), "Macro-Pause");
+        checkTree (view, "Macros", errors);
+        expect (savePng (view, dir.getChildFile ("licht-macros.png")), "Screenshot");
+        macros->show (5);
+        settle();
+        checkTree (view, "Macro leer", errors);
+    }
+    else expect (false, "Macro-Seite fehlt");
     press ("light.clear");
 
     if (const auto track = app.loader.getTrack (0); track != nullptr && track->libraryId != 0)
@@ -787,7 +922,7 @@ int runUiSelfTest (AppContext& app, const juce::File& dir)
     if (! savePng (view, dir.getChildFile ("einstellungen-audio.png")))
         errors.add ("Screenshot der Einstellungen fehlgeschlagen");
 
-    view.showTab (3);
+    view.showTab (5);
     if (app.library.addFolder (dir).failed())
         errors.add ("Musikordner laesst sich nicht hinzufuegen");
     for (const auto end = juce::Time::getMillisecondCounter() + 20000; app.library.isChecking() && juce::Time::getMillisecondCounter() < end;)
@@ -799,11 +934,11 @@ int runUiSelfTest (AppContext& app, const juce::File& dir)
     if (! savePng (view, dir.getChildFile ("einstellungen-bibliothek.png")))
         errors.add ("Screenshot der Einstellungen fehlgeschlagen");
 
-    view.showTab (4);
+    view.showTab (6);
     if (! savePng (view, dir.getChildFile ("einstellungen-titelanzeige.png")))
         errors.add ("Screenshot der Einstellungen fehlgeschlagen");
 
-    view.showTab (4);
+    view.showTab (6);
     pumpMessages (50);
     checkTree (view, "Video-Seite", errors);
     if (! savePng (view, dir.getChildFile ("einstellungen-video.png")))

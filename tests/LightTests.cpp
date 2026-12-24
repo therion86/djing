@@ -6,6 +6,7 @@
 #include "video/NowPlaying.h"
 #include "Rig.h"
 #include <juce_audio_formats/juce_audio_formats.h>
+#include <numeric>
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <iostream>
@@ -116,6 +117,7 @@ struct LightTests : juce::UnitTest
         show();
         phasers();
         withMusic();
+        layoutsAndMacros();
         fadeOnWire();
         network();
     }
@@ -953,6 +955,168 @@ struct LightTests : juce::UnitTest
         const double each = (juce::Time::getMillisecondCounterHiRes() - start) / 100.0;
         logMessage (juce::String (each, 3) + " ms je Bild");
         expect (each < 5.0, juce::String (each, 2) + " ms je Bild");        // ein Bild dauert 25 ms
+    }
+
+    void layoutsAndMacros()
+    {
+        const auto dir = juce::File::createTempFile ("licht-layout");
+        dir.createDirectory();
+        ControlRegistry r;
+        registerAllControls (r);
+        double now = 1000.0;
+        const auto press = [&r] (const juce::String& id) { r.get (id).set (1.0); r.dispatchChanges(); r.get (id).set (0.0); r.dispatchChanges(); r.dispatchChanges(); };
+        const auto set = [&r] (const juce::String& id, double v) { r.get (id).set (v); r.dispatchChanges(); r.dispatchChanges(); };
+
+        beginTest ("Layout: freie Plaetze, Anordnen, Auswahl in Zugrichtung");
+        {
+            Layout l;
+            for (int i = 0; i < 200; ++i)
+            {
+                LayoutItem item;
+                item.lamp = i + 1;
+                item.area = freePlace (l, 70.0f, 80.0f);
+                for (auto& o : l.items) expect (! o.area.intersects (item.area));
+                l.items.push_back (item);
+            }
+            std::vector<int> all (200), twelve (12);
+            std::iota (all.begin(), all.end(), 0);
+            std::iota (twelve.begin(), twelve.end(), 0);
+            const juce::Rectangle<float> canvas (0.0f, 0.0f, layoutWidth, layoutHeight);
+            for (const auto how : { Arrangement::row, Arrangement::column, Arrangement::grid, Arrangement::circle })
+            {
+                auto many = l, few = l;
+                arrange (many, all, how);
+                for (auto& i : many.items) expect (canvas.expanded (0.1f).contains (i.area), "ausserhalb der Flaeche");
+                few.items.resize (12);
+                arrange (few, twelve, how);
+                for (size_t a = 0; a < 12; ++a)
+                    for (size_t b = 0; b < a; ++b) expect (how == Arrangement::column || ! few.items[a].area.reduced (0.1f).intersects (few.items[b].area.reduced (0.1f)), "Ueberlappung " + juce::String ((int) how));
+            }
+            Layout rows;
+            for (int i = 0; i < 6; ++i)                                     // 1 2 3 / 4 5 6
+            {
+                LayoutItem item;
+                item.lamp = i + 1;
+                item.area = { 100.0f * (float) (i % 3), 100.0f * (float) (i / 3), 70.0f, 80.0f };
+                rows.items.push_back (item);
+            }
+            expect (lampsInside (rows, { 0, 0 }, { 300, 90 }) == std::vector<int> { 1, 2, 3 });
+            expect (lampsInside (rows, { 300, 90 }, { 0, 0 }) == std::vector<int> { 3, 2, 1 });
+            expect (lampsInside (rows, { 0, 200 }, { 80, 0 }) == std::vector<int> { 4, 1 });
+            expect (lampsInside (rows, { 0, 0 }, { 10, 10 }).empty());
+            expect (! canvas.contains (juce::Rectangle<float> (5000.0f, -20.0f, 9000.0f, 1.0f)) && canvas.contains (keepInside ({ 5000.0f, -20.0f, 9000.0f, 1.0f })));
+        }
+
+        juce::String picture;
+        std::vector<int> id;
+        {
+            LightManager m (r, dir);
+            m.clock = [&now] { return now; };
+            juce::String hint;
+            m.onMessage = [&hint] (const juce::String& t) { hint = t; };
+            const auto at = [&] (double ms) { now = ms; m.advance(); r.dispatchChanges(); };
+            const auto dimmer = [&m] (int lamp) { return juce::roundToInt (100.0 * getParameter (m.getFixtures()[(size_t) lamp], 0).value_or (-1.0)); };
+            expect (m.add ("builtin:drgb", juce::String::fromUTF8 ("4 Kanäle"), "PAR", 4, 0, 0).wasOk());
+            for (auto& f : m.getFixtures()) id.push_back (f.id);
+
+            beginTest ("Layout: Lampen aufnehmen, umschalten, entfernte Lampen verschwinden");
+            m.select ({ id[2], id[0] });
+            set ("light.store", 1.0);
+            press ("light.layout.2");
+            expect (m.getLayout (1).items.size() == 2 && m.getLayout (1).items[0].lamp == id[2] && ! r.get ("light.store").isOn() && m.getShownLayout() == 0);
+            expect (m.addLamps (1, m.getSelection()).failed());
+            press ("light.layout.2");
+            expectEquals (m.getShownLayout(), 1);
+            auto l = m.getLayout (1);
+            l.name = "Club";
+            l.items.push_back ({ ItemKind::control, 0, "light.macro.1", { 500, 500, 130, 70 }, "LOS", 0xffc83a3a, {} });
+            l.items.push_back ({ ItemKind::control, 0, "light.strobe", {}, {}, 0, {} });         // nur von Hand
+            l.items.push_back ({ ItemKind::control, 0, "gibt.es.nicht", {}, {}, 0, {} });
+            l.items.push_back ({ ItemKind::lamp, 999, {}, {}, {}, 0, {} });
+            m.setLayout (1, l);
+            expectEquals ((int) m.getLayout (1).items.size(), 3);
+
+            beginTest ("Layout: Bild wird verkleinert kopiert");
+            juce::Image big (juce::Image::RGB, 2400, 1200, true, juce::SoftwareImageType());
+            const auto source = dir.getChildFile ("Foto.png");
+            {
+                juce::FileOutputStream out (source);
+                expect (juce::PNGImageFormat().writeImageToStream (big, out));
+            }
+            juce::MemoryBlock original, afterwards;
+            source.loadFileAsData (original);
+            expect (m.importImage (source, picture).wasOk());
+            expect (picture.isNotEmpty() && juce::ImageFileFormat::loadFrom (m.getImageFile (picture)).getWidth() == 1920);
+            expect (source.loadFileAsData (afterwards) && original == afterwards);
+            const auto bad = dir.getChildFile ("kaputt.png");
+            bad.replaceWithText ("kein Bild");
+            juce::String none;
+            expect (m.importImage (bad, none).failed() && none.isEmpty());
+            l = m.getLayout (1);
+            l.items.push_back ({ ItemKind::image, 0, {}, { 0, 0, 800, 400 }, {}, 0, picture });
+            m.setLayout (1, l);
+
+            beginTest ("Macro: Reihenfolge, Pausen, Abbrechen, SPEICHERN stoert nicht");
+            m.select ({ id[0] });
+            m.storeGroup (0, false);
+            m.select ({ id[1] });
+            m.storeGroup (1, false);
+            // Gruppe 2 vor Gruppe 1: In der Registry steht sie dahinter, die Reihenfolge des Macros muss trotzdem gelten.
+            m.setMacro (0, { {}, { { "light.group.2", 1.0, 0.0 }, { "light.sel.dimmer", 0.8, 0.0 }, { "light.group.1", 1.0, 0.0 }, { "light.sel.dimmer", 0.4, 0.05 }, { "light.sel.dimmer", 0.6, 0.0 },
+                                   { "light.strobe", 1.0, 0.0 }, { "light.macro.1", 1.0, 0.0 }, { "light.exec.1.flash", 1.0, 0.0 } } });
+            expect (m.getMacro (0).steps.size() == 5 && m.getMacro (0).name == "Macro 1" && juce::exactlyEqual (m.getMacro (0).steps[3].wait, shortestWait));
+            set ("light.store", 1.0);
+            press ("light.macro.1");
+            expect (m.isMacroRunning (0) && dimmer (0) == 0);
+            at (1000.0);
+            expect (dimmer (1) == 80 && dimmer (0) == 40 && dimmer (2) == 0, juce::String (dimmer (0)) + " " + juce::String (dimmer (1)));
+            expect (r.get ("light.store").isOn() && m.getGroup (0).ids == std::vector<int> { id[0] } && m.getGroup (1).ids == std::vector<int> { id[1] });
+            set ("light.store", 0.0);
+            at (1190.0);
+            expect (dimmer (0) == 40 && m.isMacroRunning (0));
+            at (1205.0);
+            expect (dimmer (0) == 60 && ! m.isMacroRunning (0));
+            press ("light.macro.1");
+            at (1210.0);
+            press ("light.macro.1");                                        // Abbruch in der Pause
+            at (2000.0);
+            expect (dimmer (0) == 40 && ! m.isMacroRunning (0));
+            hint.clear();
+            press ("light.macro.2");
+            expect (hint.isNotEmpty() && ! m.isMacroRunning (1));
+
+            m.setMacro (1, { "Umschalten", { { "light.blackout", 2.0, 0.0 }, { "light.exec.2.fader", 0.25, 0.0 } } });
+            press ("light.macro.2");
+            at (2010.0);
+            expect (r.get ("light.blackout").isOn() && std::abs (r.get ("light.exec.2.fader").get() - 0.25) < 0.001);
+            press ("light.macro.2");
+            at (2020.0);
+            expect (! r.get ("light.blackout").isOn());
+
+            m.select ({ id[2] });
+            m.removeSelected();
+            expect (std::none_of (m.getLayout (1).items.begin(), m.getLayout (1).items.end(), [&] (auto& i) { return i.kind == ItemKind::lamp && i.lamp == id[2]; }) && m.getLayout (1).items.size() == 3);
+        }
+        beginTest ("Layouts und Macros ueberstehen den Neustart");
+        {
+            LightManager m (r, dir);
+            const auto& l = m.getLayout (1);
+            expect (l.name == "Club" && l.items.size() == 3 && m.getShownLayout() == 1);
+            expect (l.items[1].control == "light.macro.1" && l.items[1].label == "LOS" && l.items[1].colour == 0xffc83a3a && l.items[1].area == juce::Rectangle<float> (500, 500, 130, 70));
+            expect (l.items[2].kind == ItemKind::image && l.items[2].image == picture);
+            expect (m.getMacro (0).steps.size() == 5 && m.getMacro (1).name == "Umschalten" && m.getLayout (0) == Layout {});
+        }
+        auto item = std::make_unique<juce::DynamicObject>();
+        item->setProperty ("art", "bild");
+        item->setProperty ("bild", "..\\..\\geheim.png");
+        item->setProperty ("breite", "NaN");
+        juce::Array<juce::var> list;
+        list.add (juce::var (item.release()));
+        list.add ("unsinn");
+        list.add (juce::var());
+        const auto odd = layoutFromVar (list);
+        expect (odd.items.size() == 1 && ! odd.items[0].image.containsAnyOf ("\\/") && odd.items[0].area.getWidth() >= 20.0f);
+        dir.deleteRecursively();
     }
 
     /** Die Überblendung rechnet der Sende-Thread, ohne dass jemand die Szene erneuert. */

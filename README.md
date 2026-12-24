@@ -2,11 +2,11 @@
 
 Native DJ- und VJ-Software für Windows (C++20, JUCE 9).
 
-**Stand: Version 1.3.0, Phasen 1 bis 11 umgesetzt.** Vier Decks mit Beat-Sync, Hot Cues, Loops, Key Lock und Effekten sowie eine Musikbibliothek mit BPM- und Tonart-Analyse und Steuerung per MIDI- und HID-Controller. Dazu Videos, die den Songs folgen, eine Clip-Matrix mit drei Layern und eine Videoausgabe auf dem zweiten Bildschirm. Neu: Lichtsteuerung über Art-Net und sACN mit Patch, Import von GDTF und grandMA2, Gruppen, Presets, Cues, Executoren, Effekten im Takt (Phaser) und Licht zum Song, noch nicht an echten Geräten geprüft.
+**Stand: Version 1.4.0, Phasen 1 bis 12 umgesetzt.** Vier Decks mit Beat-Sync, Hot Cues, Loops, Key Lock und Effekten sowie eine Musikbibliothek mit BPM- und Tonart-Analyse und Steuerung per MIDI- und HID-Controller. Dazu Videos, die den Songs folgen, eine Clip-Matrix mit drei Layern und eine Videoausgabe auf dem zweiten Bildschirm. Neu: Lichtsteuerung über Art-Net und sACN mit Patch, Import von GDTF und grandMA2, Gruppen, Presets, Cues, Executoren, Effekten im Takt (Phaser), Licht zum Song, frei gestaltbaren Layouts und Macros, noch nicht an echten Geräten geprüft.
 
 ## Starten
 
-`Djing.exe` aus `dist/Djing-1.3.0/` starten. Sie braucht keine Installation und lässt sich auf einen anderen PC mit Windows 10 oder 11 (64 Bit) kopieren.
+`Djing.exe` aus `dist/Djing-1.4.0/` starten. Sie braucht keine Installation und lässt sich auf einen anderen PC mit Windows 10 oder 11 (64 Bit) kopieren.
 Bedienung: [docs/ANLEITUNG.md](docs/ANLEITUNG.md). Geprüfte Geräte und Grenzen: [docs/STATUS.md](docs/STATUS.md).
 
 ## Bauen
@@ -35,7 +35,7 @@ Zum Debuggen mit F5 wird die kostenlose VS-Code-Erweiterung *C/C++* (`ms-vscode.
 
 ## Daten
 
-Einstellungen, Bibliothek (`library.db`, tägliche Sicherung `.bak`), Controller-Belegungen (`controllers/`), Licht-Patch und Lichtshow (`licht.json`), Lampentypen (`lampen/`), Vorschaubilder (`thumbs/`), Absturzberichte (`crash/`) und Log (`djing.log`) liegen in `%APPDATA%\Djing`. Mit `--data-dir <Ordner>` lässt sich ein anderer Ort wählen,
+Einstellungen, Bibliothek (`library.db`, tägliche Sicherung `.bak`), Controller-Belegungen (`controllers/`), Licht-Patch und Lichtshow (`licht.json`), Lampentypen (`lampen/`), Bilder der Layouts (`bilder/`), Vorschaubilder (`thumbs/`), Absturzberichte (`crash/`) und Log (`djing.log`) liegen in `%APPDATA%\Djing`. Mit `--data-dir <Ordner>` lässt sich ein anderer Ort wählen,
 mit `--track-a <Datei>` bis `--track-d <Datei>` werden beim Start Tracks geladen.
 Solange Djing läuft, merkt sich `sitzung.json` geladene Tracks und Positionen, um sie nach einem Absturz wiederherzustellen.
 

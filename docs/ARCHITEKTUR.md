@@ -101,6 +101,8 @@ Ein `Mapping` ist ein reiner Datensatz (Ausgänge, Flächen, Masken), der mit de
 - **Blitzgrenze:** `Wave::at` halbiert ohne Strobe-Freigabe das Tempo, bis höchstens drei Blitze je Sekunde bleiben. Halbieren hält das Licht auf dem Beat.
 - **Takt:** `LightSync` liest alle 25 ms Position und Tempo des tonangebenden Decks, zieht die Audio-Latenz ab und stellt `Tempo` nach. Dazwischen rechnet der Sende-Thread selbst weiter. Der Audio-Thread ist unbeteiligt, er veröffentlicht nur wie bisher seine Position.
 - **Licht zum Song:** Einsätze liegen in der Tabelle `track_lights` (Datenbank-Version 4) und verweisen auf die feste `Cue::id`, nicht auf die Nummer; Umsortieren schadet also nicht. `SongFollower` leitet den Zustand allein aus der Songposition ab, Sprünge brauchen keinen Sonderfall.
+- **Layouts** (`Layout.h`): Reine Daten auf einer gedachten Fläche von 1600 × 900. Tasten speichern nur eine Control-ID, deshalb passt jede vorhandene und künftige Funktion ohne Sonderfall darauf. Die Seite zeichnet Lampen selbst statt als eigene Komponenten und erneuert nur Lampen, deren Farbe sich geändert hat; verdeckt rechnet sie nichts.
+- **Macros** sind Listen aus Control-ID, Wert und Pause. `advanceMacros` läuft im Timer des `LightManager` und verteilt nach jedem Schritt die Änderungen der Registry, sonst gälte deren feste Reihenfolge statt der des Macros. Während eines Schritts ist SPEICHERN wirkungslos, damit ein Macro nie etwas überschreibt. Strobe-Freigaben sind ausgeschlossen, Pausen unter 0,2 s auch.
 
 ## Threads (Ziel)
 
@@ -151,7 +153,7 @@ Hintergrund-Threads. Verschobene Dateien erkennt ein Fingerabdruck aus Größe u
 | `src/video` ClipPlayer, VideoCompositor, VideoSync, VideoEngine, VideoManager | Dekoder, Bildmischung, Zeitrechnung, Render-Thread, Verwaltung | vorhanden |
 | `src/video` ProjectionMapping, MappingRenderer | Flächen, Masken und Ausgänge als Daten; Zeichnen auf der Grafikkarte | vorhanden |
 | `src/ui` MappingEditor | Bearbeiten mit der Maus | vorhanden |
-| `src/light` Fixture, Gdtf, MaFixture, Playback, Phaser, DmxOutput, LightManager (dazu LightShow.cpp), LightSync | Lampenmodell, Import von GDTF und grandMA2, Presets, Cues und Überblendung, Phaser, Takt und Licht zum Song, Art-Net/sACN, Patch und Auswahl | vorhanden |
-| `src/ui` LightWindow, LightShowPage, PhaserPage, SongLightEditor, LightUi | Lichtfenster, Licht zum Song | vorhanden |
+| `src/light` Fixture, Gdtf, MaFixture, Playback, Phaser, DmxOutput, LightManager (dazu LightShow.cpp, LightLayouts.cpp), Layout, LightSync | Lampenmodell, Import von GDTF und grandMA2, Presets, Cues und Überblendung, Phaser, Takt und Licht zum Song, Art-Net/sACN, Patch und Auswahl | vorhanden |
+| `src/ui` LightWindow, LightShowPage, PhaserPage, LayoutPage, MacroPage, ControlMenu, SongLightEditor, LightUi | Lichtfenster, Licht zum Song | vorhanden |
 
 Künftige Module werden erst mit ihrer Implementierung angelegt; es gibt keine leeren Platzhalterklassen.

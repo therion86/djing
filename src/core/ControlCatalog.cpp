@@ -153,6 +153,8 @@ void registerAllControls (ControlRegistry& r)
     add ("light.bpm", T8 ("BPM des Lichts ohne laufenden Song"), K::continuous, 11, 40.0, 240.0, 120.0);
     add ("light.tap", T8 ("Takt des Lichts tippen"), K::trigger, 11);
     add ("light.songs", T8 ("Zum Song gespeichertes Licht starten"), K::toggle, 11, 0.0, 1.0, 1.0);
+    for (int i = 0; i < numLightLayouts; ++i) add (lightSlotId ("layout", i), "Licht-Layout " + juce::String (i + 1) + " zeigen", K::trigger, 12);
+    for (int i = 0; i < numLightMacros; ++i)  add (lightSlotId ("macro", i), "Macro " + juce::String (i + 1) + " starten oder abbrechen", K::trigger, 12);
     for (int i = 0; i < numLightExecutors; ++i)
     {
         const auto executor = "Executor " + juce::String (i + 1) + ": ";

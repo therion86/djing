@@ -1,5 +1,6 @@
 #pragma once
 #include "DmxOutput.h"
+#include "Layout.h"
 #include "core/ControlCatalog.h"
 #include <juce_events/juce_events.h>
 #include <juce_graphics/juce_graphics.h>
@@ -91,6 +92,21 @@ public:
     void advance();
     std::function<double()> clock;                              // Millisekunden; nur Tests ersetzen sie
 
+    // Layouts und Macros, Umsetzung in LightLayouts.cpp
+    const light::Layout& getLayout (int i) const     { return layouts[(size_t) i]; }
+    int getShownLayout() const                       { return shownLayout; }
+    void showLayout (int);
+    void setLayout (int, light::Layout);
+    /** Legt die Lampen auf freie Plätze; schon vorhandene bleiben, wo sie sind. */
+    juce::Result addLamps (int layout, const std::vector<int>& ids);
+    /** Kopiert ein Bild verkleinert in den Datenordner. name: Dateiname für LayoutItem::image. */
+    juce::Result importImage (const juce::File&, juce::String& name);
+    juce::File getImageFile (const juce::String& name) const;       // leer = der Ordner
+    const light::Macro& getMacro (int i) const       { return macros[(size_t) i]; }
+    void setMacro (int, light::Macro);                              // ohne Schritte = löschen
+    void runMacro (int);                                            // läuft es schon, bricht es ab
+    bool isMacroRunning (int i) const                { return running[(size_t) i].next < running[(size_t) i].steps.size(); }
+
     // Lampenbibliothek
     const std::vector<std::shared_ptr<const light::FixtureType>>& getTypes() const { return types; }
     std::shared_ptr<const light::FixtureType> findType (const juce::String& key) const;
@@ -133,6 +149,9 @@ private:
     void publish (bool patchChanged);
     void timerCallback() override { advance(); }
     void connectShow();
+    void connectLayouts();
+    void advanceMacros();
+    bool anyMacroRunning() const;
     void say (const juce::String&);
     void pressed (const juce::String& what, std::function<juce::Result (bool overwrite)> store, std::function<void()> recall, bool occupied);
     void start (int executor, int cue, double seconds, double at);
@@ -157,6 +176,12 @@ private:
     std::array<light::Preset, numLightPresets> presets;
     std::array<light::Executor, numLightExecutors> executors;
     light::PhaserPool phasers;
+    std::array<light::Layout, numLightLayouts> layouts;
+    std::array<light::Macro, numLightMacros> macros;
+    struct RunningMacro { std::vector<light::MacroStep> steps; size_t next = 0; double at = 0.0; };
+    std::array<RunningMacro, numLightMacros> running;
+    int shownLayout = 0;
+    bool recalling = false;                     // Macro-Schritte rufen immer ab, auch wenn SPEICHERN leuchtet
     light::Tempo tempo;
     light::Layers layers;                       // zuletzt gestarteter Executor hinten
     std::array<bool, numLightExecutors> flashStarted {};

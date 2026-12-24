@@ -51,6 +51,7 @@ LightManager::LightManager (ControlRegistry& r, const juce::File& dataDir)
         reflect();
     });
     connectShow();
+    connectLayouts();
     subscriptions.push_back (registry.subscribe ("light.highlight", [this] (double) { publish (false); }));
     publish (false);
 }

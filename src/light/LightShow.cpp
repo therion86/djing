@@ -69,7 +69,7 @@ void LightManager::say (const juce::String& text)
 void LightManager::pressed (const juce::String& what, std::function<juce::Result (bool)> store, std::function<void()> recall, bool occupied)
 {
     auto& storing = registry.get ("light.store");
-    if (! storing.isOn()) return recall();
+    if (! storing.isOn() || recalling) return recall();
     storing.set (0.0);
     const auto finish = [this, store] (bool overwrite) { if (const auto r = store (overwrite); r.failed()) say (r.getErrorMessage()); };
     if (! occupied) finish (false);
@@ -616,6 +616,7 @@ void LightManager::off (int executor)
 
 void LightManager::advance()
 {
+    advanceMacros();
     const double now = clock();
     bool changed = false, moving = false;
     for (int i = 0; i < numLightExecutors; ++i)
@@ -628,7 +629,7 @@ void LightManager::advance()
         changed = true;
     }
     changed = std::erase_if (layers, [now] (auto& l) { return l->releasing && l->progress (now) >= 1.0; }) > 0 || changed;
-    bool waiting = false;
+    bool waiting = anyMacroRunning();
     for (auto& l : layers) moving = moving || l->progress (now) < 1.0;
     for (auto& e : executors) waiting = waiting || e.nextAt > 0.0;
     const bool animated = std::any_of (layers.begin(), layers.end(), [] (auto& l) { return l->isAnimated(); }) || std::any_of (fixtures.begin(), fixtures.end(), [] (auto& f) { return f.isAnimated(); });
@@ -664,6 +665,7 @@ void LightManager::forgetRemovedFixtures()
     for (int i = 0; i < numLightPresets; ++i)
         if (auto& p = presets[(size_t) i]; ! p.isEmpty() && std::erase_if (p.look, [&] (auto& v) { return gone (v.first); }) > 0 && p.isEmpty()) p = {};
     forEachLook ([&] (Look& l) { std::erase_if (l, [&] (auto& v) { return gone (v.first); }); });
+    for (auto& l : layouts) std::erase_if (l.items, [&] (auto& i) { return i.kind == ItemKind::lamp && gone (i.lamp); });
 }
 
 void LightManager::loadShow (const juce::var& root)
@@ -703,6 +705,19 @@ void LightManager::loadShow (const juce::var& root)
         phasers = {};
         each ("phaser", numLightPhasers, [this] (size_t i, const juce::var& v) { phasers[i] = phaserFromVar (v["phaser"]); });
     }
+    shownLayout = juce::jlimit (0, numLightLayouts - 1, (int) root["layout"] - 1);
+    each ("layouts", numLightLayouts, [this] (size_t i, const juce::var& v)
+    {
+        layouts[i] = layoutFromVar (v["elemente"]);
+        layouts[i].name = v["name"].toString();
+        std::erase_if (layouts[i].items, [this] (auto& item) { return item.kind == ItemKind::control && registry.find (item.control) == nullptr; });
+    });
+    each ("macros", numLightMacros, [this] (size_t i, const juce::var& v)
+    {
+        macros[i] = macroFromVar (v["schritte"]);
+        macros[i].name = v["name"].toString();
+        std::erase_if (macros[i].steps, [this] (auto& s) { return registry.find (s.control) == nullptr; });
+    });
     forgetRemovedFixtures();
 }
 
@@ -757,5 +772,14 @@ void LightManager::saveShow (juce::DynamicObject& root) const
             o->setProperty ("cues", cues);
         }
     show->setProperty ("executoren", list);
+    list.clear();
+    for (size_t i = 0; i < layouts.size(); ++i)
+        if (! (layouts[i] == Layout {})) entry (list, i, layouts[i].name)->setProperty ("elemente", layoutToVar (layouts[i]));
+    show->setProperty ("layouts", list);
+    show->setProperty ("layout", shownLayout + 1);
+    list.clear();
+    for (size_t i = 0; i < macros.size(); ++i)
+        if (! macros[i].isEmpty()) entry (list, i, macros[i].name)->setProperty ("schritte", macroToVar (macros[i]));
+    show->setProperty ("macros", list);
 }
 }

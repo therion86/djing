@@ -86,7 +86,7 @@ Was du von Hand einstellst, sind *Handwerte*. Sie gehen vor alles andere, die Ze
 
 Ein Phaser lässt Werte im Takt durch mehrere Schritte laufen, verteilt über die gewählten Lampen. 16 fertige Effekte liegen bereit: Lauflicht, Hin und her, Aus der Mitte, Welle, Atmen, Beat-Puls, Wechsel, Glitzern, Regenbogen, Rot / Blau, Farben im Takt, Feuer, Kreis, Acht, Pan-Welle, Tilt-Welle.
 
-**Benutzen:** Lampen wählen, Seite *Phaser*, Effekt wählen, **AN / AUS**. Es zählt die Reihenfolge der Lampen im Patch. Mehrere Phaser laufen gleichzeitig, wenn sie Verschiedenes steuern, z. B. Welle, Regenbogen und Kreis. Bewegungen laufen um die aktuelle Position; Pan und Tilt verschieben dabei die Mitte.
+**Benutzen:** Lampen wählen, Seite *Phaser*, Effekt wählen, **AN / AUS**. Es zählt die Reihenfolge, in der die Lampen gewählt sind: in der Liste die des Patches, sonst die der Gruppe oder des Rahmens im Layout. Mehrere Phaser laufen gleichzeitig, wenn sie Verschiedenes steuern, z. B. Welle, Regenbogen und Kreis. Bewegungen laufen um die aktuelle Position; Pan und Tilt verschieben dabei die Mitte.
 
 **Speichern:** wie andere Handwerte mit SPEICHERN in ein Preset oder einen Cue, danach HANDWERTE LEEREN.
 
@@ -95,10 +95,10 @@ Ein Phaser lässt Werte im Takt durch mehrere Schritte laufen, verteilt über di
 | Einstellung | Wirkung |
 |---|---|
 | Dauer | Schläge für einen Umlauf |
-| Verteilung | 0° = alle gleich, 360° = ein Umlauf über alle Lampen |
+| Phase | 0° = alle gleich, 360° = ein Umlauf über alle Lampen |
 | Gruppen | jede n-te Lampe läuft gleich |
 | Blöcke | so viele Nachbarn laufen gemeinsam |
-| Flügel | gespiegelte Abschnitte, 2 = von beiden Seiten zur Mitte |
+| Wings | gespiegelte Abschnitte, 2 = von beiden Seiten zur Mitte |
 | Schritt: Breite, Übergang | wie lange der Schritt dauert und wie weich er beginnt; 0 % springt |
 
 **Eigener Phaser:** freien Platz wählen, Lampe einstellen, *Handwerte übernehmen*, mit **+** den nächsten Schritt anlegen und wiederholen. Oder ohne Umweg: Lampe einstellen, SPEICHERN, Phaser-Platz drücken; jedes Mal kommt ein Schritt dazu. *Vorgabe* holt den mitgelieferten Effekt zurück.
@@ -115,6 +115,27 @@ Ohne STROBE FREI blitzen Phaser höchstens dreimal je Sekunde; schnellere laufen
 3. *Einsatz hinzufügen*, dann Position, Executor und Cue wählen. Liegt der Song auf einem Deck, übernimmt *Aus dem Deck ...* die aktuelle Stelle oder einen Hot Cue. *Executor ausschalten* geht auch.
 
 Im Set startet das Licht von selbst, sobald der Song das hörbare Deck ist, und stimmt auch nach Sprüngen. Endet der Song durch einen Wechsel, geht sein Licht aus, außer du hast den Executor inzwischen selbst weitergeschaltet. **LICHT ZUM SONG** auf der Seite *Phaser* schaltet die Automatik ab. Die Musikdateien bleiben unverändert.
+
+### Layout: deine eigene Bedienfläche
+
+Acht freie Flächen wie die *Layout Views* der grandMA2, zum Beispiel eine je Location. Umschalten über die Tasten oben oder per MIDI.
+
+**Aufbauen:** Seite *Layout*, **BEARBEITEN** einschalten.
+
+- **+ Lampen** legt die gewählten Lampen auf die Fläche, ohne Auswahl alle. Schneller Weg von jeder Seite: Lampen wählen, SPEICHERN, Layout-Taste drücken.
+- **+ Taste ...** holt Gruppen, Presets, Phaser, Executoren, Macros, andere Layouts, Blackout, Regler und Videofunktionen. Regler werden zu Fadern; breiter als hoch gezogen liegen sie waagerecht.
+- **+ Bild ...** legt ein Foto oder einen Plan in den Hintergrund. Djing speichert eine verkleinerte Kopie, dein Original bleibt unverändert. *Bild ...* in der zweiten Zeile legt ein Bild auf die gewählte Taste.
+- Ziehen verschiebt, die gelbe Ecke ändert die Größe, ein Rahmen wählt mehrere. *Anordnen ...* macht daraus Reihe, Spalte, Raster oder Kreis.
+- Tastatur: Pfeile verschieben, mit Umschalt fein, Entf löscht, Strg+A wählt alles, Strg+Z macht rückgängig. Alt beim Ziehen schaltet das Raster ab, Umschalt lässt Bilder verzerren.
+
+**Bedienen:** BEARBEITEN ausschalten, dann lässt sich nichts mehr verschieben. Lampen zeigen Farbe und Helligkeit. Ein Klick wählt eine Lampe, Strg+Klick mehrere, ein Rahmen alle darin. **Die Richtung, in die du den Rahmen ziehst, ist die Reihenfolge für Phaser**: von links nach rechts gezogen läuft das Lauflicht nach rechts.
+
+### Macros: mehrere Schritte auf einen Druck
+
+Seite *Macros*: Platz wählen, mit **+ Schritt ...** Funktionen anhängen, z. B. *Gruppe: Movings*, *Preset: Blau*, *Phaser: Kreis*. Bei Schaltern und Reglern den Wert einstellen, unter *Pause danach* optional Sekunden. **START** drücken oder das Macro als Taste auf ein Layout legen.
+
+- Ein zweiter Druck bricht ein wartendes Macro ab. Was schon ausgeführt ist, bleibt.
+- Pausen dauern mindestens 0,2 s. STROBE FREI, SPEICHERN, FLASH und andere Macros lassen sich nicht aufnehmen.
 
 ## Tastatur
 

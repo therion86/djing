@@ -15,6 +15,28 @@ Verbindlich ist die Ansicht *Einstellungen → Funktionsstatus*: Sie wird zur La
 | 9 | Licht: Art-Net, sACN, Patch, Lampenbibliothek mit GDTF | **fertig**, noch an keinem Node und keiner Lampe geprüft |
 | 10 | Licht: Gruppen, Presets, Cues, Executoren | **fertig**, noch an keiner Lampe geprüft |
 | 11 | Licht: Phaser im Takt, fertige Effekte, Licht zum Song | **fertig**, noch an keiner Lampe geprüft |
+| 12 | Licht: Layouts und Macros (statt 2D-Bühnenansicht) | **fertig**, noch an keiner Lampe geprüft |
+
+## Phase 12 im Detail
+
+Auf Wunsch statt der 2D-Bühnenansicht: Layouts wie bei der grandMA2 und Macros.
+Funktioniert: 8 Layouts mit Lampen, Tasten, Fadern, Bildern und Text (je bis zu 1000 Elemente); Verschieben, Größe, Raster, Reihe/Spalte/Raster/Kreis, Ebenen, Farben, Rückgängig; getrenntes Bedienen und Bearbeiten; Lampen mit aktueller Farbe und Helligkeit einschließlich Master und Blackout; Auswahl per Rahmen in Zugrichtung;
+16 Macros mit bis zu 64 Schritten und Pausen; Umschalten der Layouts und Starten der Macros über die ControlRegistry, damit auch per MIDI Learn.
+
+| Geprüft (24.12.2026, zweiter PC) | Ergebnis |
+|---|---|
+| Anordnen von 200 Lampen, freie Plätze, Zugrichtung, entfernte Lampen, Bildkopie, Neustart, fehlerhafte Datei | bestanden |
+| Macros: Reihenfolge, Pausen, Abbruch, Werte, SPEICHERN während eines Macros (gestellte Uhr) | bestanden |
+| Beide Seiten im Lichtfenster: aufbauen, ziehen, rückgängig, bedienen, Taste mit Layoutwechsel, bei 1060 × 736 und 1240 × 816 | bestanden |
+
+**Nicht geprüft:** echte Lampen, MIDI-Controller, die Auswahlmenüs und der Dateidialog von Hand, Belastungstest mit offenem Layout.
+
+Grenzen:
+- Die Fläche hat das Format 16:9 und passt sich dem Fenster an, kein Zoom. Bilder liegen immer hinter Lampen und Tasten.
+- Farbräder und Gobos zeigt das Layout nicht, solche Lampen erscheinen weiß. Die Anzeige wird bei laufenden Effekten etwa zehnmal je Sekunde erneuert.
+- Macros lassen sich nicht durch Mitschneiden aufnehmen und kennen keine Bedingungen oder Wiederholungen.
+- Das zuletzt gezeigte Layout wird erst mit der nächsten gespeicherten Änderung gemerkt.
+- Djing löscht nicht mehr benutzte Bilder im Ordner `bilder` nicht.
 
 ## Phase 11 im Detail
 
@@ -33,7 +55,6 @@ Position relativ oder absolut; Speichern in Presets und Cues; Änderungen wirken
 **Nicht geprüft:** echte Lampen und Node (Aussehen der Effekte, Verzögerung zwischen Ton und Licht), Bedienung über einen MIDI-Controller, Belastungstest mit laufenden Phasern.
 
 Grenzen:
-- Die Reihenfolge der Lampen ist die im Patch, nicht die der Auswahl.
 - Schritte kennen keine eigene Beschleunigung wie bei MA3, nur Übergang und eine Kurve für den ganzen Phaser.
 - Alle Phaser teilen einen Takt; das Tempo unterscheidet sich über die Dauer in Schlägen.
 - Je Kanal läuft nur ein Phaser.
@@ -249,7 +270,7 @@ Liegt die Videoausgabe auf demselben Bildschirm, erscheint der Titel stattdessen
   Laden während der Wiedergabe (ohne Speicheranforderung im Audio-Thread), Analyse, Sync, Loops, Cues, Effekte,
   Controller (MIDI, HID-Berichte, Anlernen, Soft Takeover, LEDs, Jogwheel, Speichern),
   Bibliothek (Import, Neustart, verschobene Dateien, beschädigte Datenbank, 30 000 Tracks, Musikordner, Originaldateien unverändert), Audio-Setups
-- Licht: Berechnung der DMX-Werte, GDTF und grandMA2, Pakete, Patch, Gruppen, Presets, Cues, Überblendungen, Phaser, Takt und Licht zum Song, Bedienung über die Registry, Senden an den eigenen PC
+- Licht: Berechnung der DMX-Werte, GDTF und grandMA2, Pakete, Patch, Gruppen, Presets, Cues, Überblendungen, Phaser, Takt, Licht zum Song, Layouts, Macros, Bedienung über die Registry, Senden an den eigenen PC
 - Video: Dekoder auf GPU und CPU mit nummerierten Bildern, Compositor pixelgenau, Zeitrechnung, Engine mit laufendem Audio, Zuordnung und Speichern
 - `DjingTests --write-video <Datei> <Breite> <Höhe> <Bilder/s> <Sekunden>` erzeugt ein Testvideo, `DjingTests --video-load <Songvideo> <Clip> <Monitor[,Monitor] oder -> <Sekunden>` misst die Bildrate unter Last
 - `DjingTests --list-devices` und `DjingTests --device-test <Treiber> <Gerät> [--loopback] [--silent]`: Test am echten Gerät

@@ -1,15 +1,15 @@
 # Übergabe
 
-Stand: 24.12.2026, Version 1.3.0.
+Stand: 24.12.2026, Version 1.4.0.
 
 ## Startprompt für einen neuen Chat
 
-> Lies CLAUDE.md, docs/UEBERGABE.md, docs/STATUS.md und docs/ARCHITEKTUR.md. Baue das Projekt mit `scripts\build.ps1 -Test` und sag mir kurz, ob alles läuft. Danach geht es mit Phase 12 (Layouts und Macros) weiter.
+> Lies CLAUDE.md, docs/UEBERGABE.md, docs/STATUS.md und docs/ARCHITEKTUR.md. Baue das Projekt mit `scripts\build.ps1 -Test` und sag mir kurz, ob alles läuft. Danach besprechen wir die Lichtprobe an Node und Lampen.
 
 ## Stand
 
-- Phasen 1 bis 11 sind umgesetzt. Einzelheiten und offene Hardwareproben stehen in `STATUS.md`.
-- Release-Build: auf dem zweiten PC (RTX 3050 Laptop und Intel Iris Xe) bestehen alle Tests, solange der Prozessor vollen Takt hat. Einer schwankt, auch ohne Phase 9, und scheiterte in drei der ersten vier vollen Läufe: *Titelanzeige: "zu wenige Bilder"*. In diesen Läufen lagen mit Zurücklesen des Bildes rund 200 ms zwischen zwei Bildern, ohne Zurücklesen lief das Video mit etwa 30 Bildern/s. Am selben Tag scheiterten in acht Läufen zeitkritische Videotests (Titelanzeige, *ClipPlayer: Laufende Wiedergabe in Schleife*, Video-Engine), während der Prozessor gedrosselt lief (Audio-Rechenzeit doppelt so hoch wie sonst). Dazwischen, bei vollem Takt, bestanden der Stand vor Phase 10 und der neue Stand je zweimal mit gleichen Messwerten. Wahrscheinliche Ursache ist die Drosselung des PCs. Der alte Stand wurde unter Drosselung nicht gemessen. Erste Prüfung: Netzteil, Energiemodus, Lüfter. Das Paket für 1.3.0 ist noch nicht gebaut.
+- Phasen 1 bis 12 sind umgesetzt. Einzelheiten und offene Hardwareproben stehen in `STATUS.md`.
+- Release-Build: auf dem zweiten PC (RTX 3050 Laptop und Intel Iris Xe) bestehen alle Tests, solange der Prozessor vollen Takt hat. Einer schwankt, auch ohne Phase 9, und scheiterte in drei der ersten vier vollen Läufe: *Titelanzeige: "zu wenige Bilder"*. In diesen Läufen lagen mit Zurücklesen des Bildes rund 200 ms zwischen zwei Bildern, ohne Zurücklesen lief das Video mit etwa 30 Bildern/s. Am selben Tag scheiterten in acht Läufen zeitkritische Videotests (Titelanzeige, *ClipPlayer: Laufende Wiedergabe in Schleife*, Video-Engine), während der Prozessor gedrosselt lief (Audio-Rechenzeit doppelt so hoch wie sonst). Dazwischen, bei vollem Takt, bestanden der Stand vor Phase 10 und der neue Stand je zweimal mit gleichen Messwerten. Wahrscheinliche Ursache ist die Drosselung des PCs. Der alte Stand wurde unter Drosselung nicht gemessen. Erste Prüfung: Netzteil, Energiemodus, Lüfter. Das Paket für 1.4.0 ist noch nicht gebaut.
 - **Noch offen aus Phase 8, nur direkt am Haupt-PC ohne Remotedesktop:**
   - 60-Minuten-Belastungsprobe des Pakets wiederholen. Beim ersten Versuch war eine Remotedesktop-Verbindung aktiv, sie verändert Monitore und Ton und bremst das Bild (Pausen bis 15 s). Bis Minute 11 kein Absturz, kein gemeldeter Aussetzer; als Nachweis zählt das nicht. Das Ergebnis gehört in `STATUS.md`, Abschnitt *Belastungstest*.
   - Debug-Tests wiederholen (`scripts\build.ps1 -Config Debug -Test`). Zuletzt scheiterte ein Test mit „zu wenige Bilder“ (Bildrate der Video-Engine), während Belastungsprobe und Remotedesktop liefen. Ob das die Ursache war, ist nicht bestätigt.
@@ -36,9 +36,9 @@ Vorgeschlagene Aufteilung, vom Auftraggeber noch nicht im Einzelnen bestätigt:
 | 9 | Ausgabe über Art-Net und sACN, Patch, Gerätebibliothek (GDTF) – **umgesetzt** |
 | 10 | Gruppen, Presets, Cues, Executoren – **umgesetzt** |
 | 11 | Phaser im Takt mit fertigen Effekten, Licht zum Song – **umgesetzt** |
-| 12 | Layouts wie die Layout Views der grandMA2 (Lampen, Tasten, Bilder frei anordnen) und Macros; ersetzt auf Wunsch des Auftraggebers die 2D-Bühnenansicht |
+| 12 | Layouts wie die Layout Views der grandMA2 (Lampen, Tasten, Bilder frei anordnen) und Macros; ersetzt auf Wunsch des Auftraggebers die 2D-Bühnenansicht – **umgesetzt** |
 
-**Offene Probe zu Phase 9 bis 11** (der Auftraggeber testet am Ende an der Hardware): Node und Lampen anschließen, unter *Licht → Verbindung* einrichten, *Finden* drücken. Ergebnis in `STATUS.md` eintragen.
+**Offene Probe zu Phase 9 bis 12** (der Auftraggeber testet am Ende an der Hardware): Node und Lampen anschließen, unter *Licht → Verbindung* einrichten, *Finden* drücken. Ergebnis in `STATUS.md` eintragen.
 
 Festlegungen:
 - Art-Net/sACN senden, das MA-eigene Netzprotokoll nicht nachbauen. Der Node muss dafür laut MA-Handbuch in Mode 2 stehen; am Gerät noch nicht geprüft.
