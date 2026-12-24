@@ -1,0 +1,205 @@
+# Funktionsstatus
+
+Verbindlich ist die Ansicht *Einstellungen → Funktionsstatus*: Sie wird zur Laufzeit aus der ControlRegistry erzeugt.
+
+| Phase | Inhalt | Stand |
+|---|---|---|
+| 1 | Projektstruktur, Build, Hauptfenster, Oberfläche | **fertig** |
+| 2 | Audio-Engine, zwei Decks, Mixer, Soundkarten, Kopfhörer-Cue | **fertig**, Hörprobe an echten Kopfhörerausgängen offen |
+| 3 | BPM, Beatgrid, Sync, Cues, Loops, Effekte, Bibliothek | **fertig** |
+| 4 | Controller-Erkennung, MIDI Learn, Mapping-Editor | **fertig**, Handprobe am Kontrol Z1 offen; andere Geräte nur über MIDI Learn |
+| 5 | Vier Decks (Audio), Mehrkanal, Internal/External Mixing | **fertig**, External Mixing noch nicht an einem DJ-Mixer geprüft |
+| 6 | Video-Engine, Song-Video-Verknüpfung, Clip-Matrix | **fertig**, längerer Live-Einsatz und viele echte Videodateien offen |
+| 7 | Projektionsmapping | **fertig**, auf zwei Monitoren geprüft; Probe mit echten Projektoren offen |
+| 8 | Optimierung, Stabilitäts- und Hardwaretests, Paket | **fertig**, längerer echter Auftritt offen |
+
+## Phase 8 im Detail
+
+Neu: Wiederherstellung von Tracks und Positionen nach einem Absturz, Absturzbericht in `crash/`, Rückfrage beim Beenden mit laufender Musik, kein Ruhezustand
+während der Wiedergabe, flüssigerer Start der Videoausgabe, Programmsymbol, Paket ohne Installation.
+
+Behoben:
+- Videos in MP4 und MOV liefen je nach Datei zwei Bilder (66 ms) zu spät.
+- Bei MKV und WebM fehlte jedes zweite Bild.
+- Unlesbare Dateien verbrauchten bei jedem Versuch Windows-Handles. Djing öffnet sie jetzt erst wieder, wenn sie sich geändert haben.
+
+### Belastungstest
+
+`Djing.exe --data-dir <Ordner> --stress <Testordner> <Minuten> [Monitor]` bedient das Programm zufällig: 316 Bedienelemente, Laden, Springen, Clips, Mapping,
+Bibliothek, Ausgabe an/aus, simulierter Verlust der Grafikkarte, Neuöffnen der Soundkarte. Der Testordner enthält `musik` und `videos`; das Ergebnis steht dort in `belastung.txt`.
+
+Ergebnis der 60-Minuten-Probe des Pakets: steht noch aus (erster Versuch durch Remotedesktop verfälscht). Frühere Läufe über 9 und 6 Minuten (15 907 und 10 690 Aktionen): 0 Aussetzer im Ton, kein Absturz.
+
+Dazu: Build mit AddressSanitizer (Unit-Tests und 6 Minuten Belastung mit 5 604 Aktionen ohne Speicherfehler), statische Analyse ohne ernste Funde.
+
+### Videoformate
+
+Geprüft auf diesem PC (Windows 11, GTX 1060) mit nummerierten Bildern, 15 Sprünge je Datei. „Springen“ ist die mittlere Zeit, bis das neue Bild steht.
+
+| Format | Ergebnis | Springen |
+|---|---|---|
+| MP4/MOV mit H.264, auch 60 Bilder/s, hochkant, seltene Schlüsselbilder | bildgenau | 30–75 ms |
+| MP4 mit HEVC | bildgenau | 135 ms |
+| MKV mit H.264 | bildgenau | 50 ms |
+| WebM mit VP9 / VP8 | bildgenau | 15 / 175 ms |
+| AVI mit MJPEG / MPEG-4 | bildgenau | 10 / 25 ms |
+| WMV | bildgenau | 470 ms |
+| MKV mit HEVC 10 Bit | bildgenau, aber träge | 870 ms |
+| MP4 mit AV1 | läuft, nach Sprüngen teils einige Bilder daneben | 110 ms |
+| H.264 in 10 Bit oder 4:4:4, ProRes | nicht abspielbar, Djing meldet es | – |
+| MPG, TS | werden nicht angeboten, Windows springt darin ungenau | – |
+
+### Nicht geprüft
+
+Ein echter Auftritt über mehrere Stunden, andere PCs und Grafikkarten (AMD, Intel), Abziehen von Soundkarte oder Monitor im Betrieb, echter DJ-Mixer mit 6 bis 8 Kanälen, echte Projektoren.
+
+## Phase 1 im Detail
+
+Funktioniert: Zwei-/Vier-Deck-Ansicht, Ein-/Ausblenden von Mixer, Effekten, Bibliothek und Video, ziehbare
+Trennleisten, Vollbild, Skalierung 80–150 %, Tastenkürzel, automatisches Speichern und Wiederherstellen
+(auch nach beschädigter Datei), Log, Messung von CPU-Last und Speicher.
+
+## Phase 2 im Detail
+
+Funktioniert: zwei Decks mit Play/Cue, Springen, farbiger Wellenform und Übersicht; Gain, Dreiband-EQ mit Kills,
+Filter, Fader, Crossfader mit Kurve, Master, Limiter mit einstellbarer Schwelle, Pegel und Clip-Anzeige;
+Kopfhörer-Cue mit Cue-Mix auf eigenem Ausgangspaar; Auswahl von Treiber, Gerät, Abtastrate und Puffer; Testton;
+Erkennung getrennter Geräte und automatisches Wiederverbinden; Aussetzer- und Lastmessung.
+
+Grenzen: Tracks liegen vollständig im Speicher, etwa 20 MB pro Minute.
+
+## Phase 3 im Detail
+
+Funktioniert: BPM-, Beatgrid- und Tonarterkennung mit Handkorrektur; Beat-Sync mit automatischem Tempo-Master; Pitch, Pitch Bend,
+Key Lock; acht Hot Cues; manuelle und automatische Loops, Loop Roll, Beat Jump, Quantize, Slip; Scratchen mit der Maus;
+Delay, Echo, Reverb, Flanger, Phaser, Filter, Beat Repeat, Gater in zwei Einheiten; Bibliothek mit Import, Tags, Cover, Suche,
+Sortierung, Playlists, Favoriten, Historie, Kommentaren, Tags und Erkennung verschobener oder fehlender Dateien.
+
+Grenzen:
+- Ein Track hat genau ein festes Tempo. Live eingespielte Musik mit schwankendem Tempo braucht Handarbeit und bleibt nicht dauerhaft im Grid.
+- BPM-Erkennung ist mit 14 synthetischen Beats (85 bis 174 BPM) und zwei echten Tracks geprüft, nicht mit einer großen Sammlung. Die Tonart ist eine Schätzung.
+
+## Phase 4 im Detail
+
+Funktioniert: Erkennung von MIDI- und HID-Controllern, An- und Abstecken im Betrieb (Suche alle zwei Sekunden), mehrere Geräte gleichzeitig;
+MIDI Learn per Klick auf das Bedienelement; Editor für Tasten (umschalten, halten, Wert setzen), Regler, 14-Bit-Regler und Endlosregler, Shift-Ebene,
+Umkehrung, Soft Takeover, Empfindlichkeit, LED-Werte, Motorfader, Mehrfachbelegung; Jogwheel (Scratchen, Anschieben, Suchen im Stand);
+Import und Export; automatisches Speichern und Laden je Gerät; eigene Geräteprofile als JSON.
+
+| Gerät | Stand |
+|---|---|
+| Traktor Kontrol Z1 (HID) | Profil vorhanden. Am echten Gerät geprüft: Erkennung, Übernahme der Reglerstellungen, LED-Befehle werden angenommen. **Nicht von Hand bestätigt:** Tasten, Leuchten der richtigen LED, Pegelanzeige, Abstecken |
+| Andere MIDI-Controller | nur über MIDI Learn, bisher ausschließlich mit simulierten Signalen getestet |
+| Andere HID-Controller, z. B. Traktor Kontrol S4 MK2 | werden angezeigt, sind ohne Profil aber nicht nutzbar |
+
+Jogwheel, Motorfader und 14-Bit-Regler sind mit simulierten Signalen getestet, nicht an Hardware.
+Mitgelieferte Profile für Pioneer DJ, AlphaTheta, Denon DJ, Numark, Hercules, Roland, Behringer und Reloop gibt es noch nicht.
+
+## Phase 5 im Detail
+
+Funktioniert: vier Decks mit allen Funktionen (Sync, Key Lock, Loops, Cues, Effekte); Crossfader-Seite je Kanal (links, rechts, keine);
+Booth mit eigener Lautstärke und Limiter; Internal Mixing (Master, Kopfhörer, Booth) und External Mixing (Deck A bis D einzeln), jedes Signal auf
+jedes Ausgangspaar; Umverteilen ohne Unterbrechung der Musik; Testton je Ausgang; Liste der Ein- und Ausgänge; benannte Audio-Setups.
+
+External Mixing gibt das Deck nach Gain, EQ, Filter und Effekten aus. Fader, Crossfader, Limiter und Vorhören liegen beim Hardware-Mixer.
+
+Rechenzeit mit vier Decks, Key Lock, Sync und Effekten: im Mittel 0,16 ms von 1,33 ms (64er Puffer, Ryzen 5 3600).
+
+**Nicht an Hardware geprüft:** Ausgabe auf 6 oder 8 Kanälen (Pioneer DJM, Kontrol S4 MK2). Getestet ist die Kanalverteilung mit simulierten 8 Ausgängen.
+
+## Phase 7 im Detail
+
+Funktioniert: bis zu sechs Ausgänge, je einer pro Bildschirm, mit eigenem Vollbildfenster; Auflösung und Bildrate je Ausgang (außer Hauptbildschirm), beim Ausschalten wieder wie vorher;
+bis zu 32 Flächen (Slices) je Ausgang mit Ausschnitt, Drehung, Spiegelung, Corner Pinning mit Perspektive, Keystone und Warp-Gitter bis 9 × 9 Punkte; bis zu 16 Masken je Ausgang,
+verdeckend oder freistellend, mit weicher Kante; Edge Blending mit Gamma, Helligkeits- und Farbabgleich; Bild automatisch über mehrere Projektoren verteilen; Größe des Videobilds bis 5760 × 1080;
+sechs Testbilder; Presets, auch per MIDI umschaltbar; Editor mit Maus, Pfeiltasten, Einrasten und Rückgängig.
+
+| Geprüft | Ergebnis |
+|---|---|
+| Zwei Monitore (1920 × 1080 und 1080 × 1920), 4 Songvideos und 3 Clips in 1080p | 60 Bilder/s, kein verspätetes Bild |
+| Programm mit 4 Decks und Key Lock, Fläche mit Warping und Maske, Editor offen | 60 Bilder/s, 0 Aussetzer im Ton |
+| Bildrate eines Monitors 60 → 50 Hz und zurück | umgestellt, nach dem Beenden wieder 60 Hz |
+| Summe zweier weicher Kanten (gerechnet, Gamma 2,2) | höchstens 2 % Abweichung |
+
+Nicht geprüft: echte Projektoren (Edge Blending, Farbabgleich, Blenden-Gamma nach Augenmaß), andere Auflösung statt nur anderer Bildrate, mehr als zwei Ausgänge, Abziehen eines Monitors.
+
+Grenzen:
+
+- Alle Ausgänge zeigen dasselbe gemischte Bild oder Ausschnitte davon, keine getrennten Programme.
+- Der schnellste Bildschirm gibt den Takt vor. Ohne gemeinsamen Takt (Genlock) können zwei Projektoren um ein Bild versetzt sein.
+- Masken gelten für den ganzen Ausgang, nicht für einzelne Flächen.
+
+## Phase 6 im Detail
+
+Funktioniert: automatische und eigene Zuordnung von Videos zu Songs (mehrere je Song, Einsatzpunkt, Ausschnitt, Schleife); Video folgt Position, Pitch, Loops,
+Cues und Beat Jumps; automatischer Wechsel alle 16 bis 128 Beats; Übersteuern je Deck; Ersatzbild oder Schwarz; Clip-Matrix 3 × 8 mit Vorschaubildern,
+Clips im eigenen Tempo oder auf Beats gerechnet; je Ebene Deckkraft, 7 Mischmodi, Größe, Position, Drehung, Farbe, 11 Effekte, 4 Masken; 5 Übergänge;
+Video-Crossfader mit Kopplung; Blackout, Stroboskop (beim Start immer aus), Master; Titel im Bild; Vorschau und Live-Bild; Ausgabe auf einem wählbaren Monitor;
+Rechnen in 720p bis 4K; Hardware-Dekodierung mit CPU als Ersatz; Ausgleich der Audio-Latenz; Anzeige von GPU-Last und Bildrate. Videos laufen immer stumm.
+
+Gemessen (Ryzen 5 3600, GTX 1060, Ausgabe 1920 × 1080 bei 60 Hz):
+
+| Fall | Ergebnis |
+|---|---|
+| Programm mit 4 Decks, Key Lock, 4 Songvideos in 1080p, Titel im Bild | 60 Bilder/s, 0 Aussetzer im Ton |
+| Messwerkzeug: 4 Songvideos und 3 Clips in 1080p, Clips im Betrieb gestartet | 60 Bilder/s, kein verspätetes Bild |
+| dasselbe mit 3 Clips in 4K | 47 bis 60 Bilder/s, beim Start eines Clips 1 bis 4 verspätete Bilder |
+| erste Sekunden nach dem Einschalten | in der zweiten Sekunde 43, danach 60 Bilder/s |
+| Bildgenauigkeit des Dekoders | jedes geprüfte Bild richtig, auch rückwärts, in Schleifen und bei 125 % Tempo |
+
+Grenzen:
+- Das Video zu einem Song erscheint nur bei laufender Ausgabe oder sichtbarer Video-Sektion; sonst ruht die Engine.
+- Nach einem Sprung im Song steht das Bild, bis die neue Stelle dekodiert ist: mit den Testvideos 15 bis 110 ms, bei Dateien mit seltenen Schlüsselbildern länger.
+- Welche Formate gehen, steht unter Phase 8. Manche hängen von den Codecs ab, die in Windows vorhanden sind.
+- Nicht getestet: Abziehen des Ausgabemonitors, die Synchronität am Beamer mit Kamera oder Messgerät, Betrieb über Stunden.
+
+## Erweiterung: Musikordner
+
+Funktioniert: Ordner angeben, Djing liest sie ein und gleicht sie bei jedem Start im Hintergrund ab: neue, geänderte, verschobene, gelöschte und
+wieder aufgetauchte Dateien. Cues, Grids, Notizen und Favoriten bleiben erhalten. Aus der Bibliothek entfernte Tracks kommen nicht von selbst zurück.
+Verknüpfte Ordner und Dateien, die nur in der Cloud liegen, werden übersprungen.
+
+Gemessen (SSD): 30 000 Dateien in 1 500 Ordnern in 0,19 s abgeglichen; erstes Einlesen derselben Testdateien etwa 6 ms je Datei. Festplatten nach dem Kaltstart sind nicht gemessen.
+
+Grenzen: Änderungen während des Betriebs erkennt erst *Jetzt prüfen* oder der nächste Start. Ändert sich eine Datei, behält Djing das vorhandene Grid;
+wurde der Ton selbst ersetzt, hilft *Neu analysieren*.
+
+## Erweiterung: Titelanzeige auf dem zweiten Bildschirm
+
+Funktioniert: Vollbild auf wählbarem Monitor (quer und hochkant), Bild oder stummes Video in Dauerschleife, Interpret/Titel/Cover mit
+Überblendung, Position, Größe, Farbe, Abdunkelung; automatische Auswahl des hörbaren Decks nach Fader und Crossfader;
+Handauswahl je Deck (TITEL). Alle vier Decks werden berücksichtigt. Bei External Mixing sind die Fader des Hardware-Mixers unbekannt: Der Titel wechselt dann, wenn der laufende Track endet, oder per TITEL.
+Live geprüft mit H.264-Video auf einem 1920 × 1080-Monitor (0 Aussetzer im Ton); Hochformat nur als gerendertes Bild.
+
+Grenzen: Videoformate hängen von den Codecs in Windows ab, MP4 mit H.264 ist die sichere Wahl. Abziehen des Monitors im Betrieb ist nicht getestet.
+Liegt die Videoausgabe auf demselben Bildschirm, erscheint der Titel stattdessen im Videobild.
+
+## Tests
+
+- `DjingTests`: Registry, Einstellungen, Layout, Wiedergabe, Cue-Logik, Mixer-Frequenzgang, Limiter, alle Dateiformate,
+  Laden während der Wiedergabe (ohne Speicheranforderung im Audio-Thread), Analyse, Sync, Loops, Cues, Effekte,
+  Controller (MIDI, HID-Berichte, Anlernen, Soft Takeover, LEDs, Jogwheel, Speichern),
+  Bibliothek (Import, Neustart, verschobene Dateien, beschädigte Datenbank, 30 000 Tracks, Musikordner, Originaldateien unverändert), Audio-Setups
+- Video: Dekoder auf GPU und CPU mit nummerierten Bildern, Compositor pixelgenau, Zeitrechnung, Engine mit laufendem Audio, Zuordnung und Speichern
+- `DjingTests --write-video <Datei> <Breite> <Höhe> <Bilder/s> <Sekunden>` erzeugt ein Testvideo, `DjingTests --video-load <Songvideo> <Clip> <Monitor[,Monitor] oder -> <Sekunden>` misst die Bildrate unter Last
+- `DjingTests --list-devices` und `DjingTests --device-test <Treiber> <Gerät> [--loopback] [--silent]`: Test am echten Gerät
+- `DjingTests --video-formats <Ordner>`: prüft Bildgenauigkeit und Sprungzeiten umgewandelter Testvideos; `DjingTests --leaks <Ordner>`: Handles je Vorgang
+- `DjingTests --library <Ordner>`: misst Einlesen und Abgleich eines echten Ordners mit temporärer Datenbank
+- `DjingTests --controllers [--leds] <Sekunden>`: zeigt angeschlossene Controller und jede Bewegung; `--leds` schaltet die LEDs nacheinander ein
+- `Djing.exe --selftest <Ordner>`: 128 Ansichten von 1024×640 bis 3840×2160; prüft Überlappung, Lage und
+  abgeschnittene Tastentexte und speichert Screenshots; bedient außerdem Wellenform, Hot Cues, Suche, Doppelklick und Ziehen aus der Bibliothek
+
+## Gerätetests (24.12.2026)
+
+| Weg | Ergebnis |
+|---|---|
+| WASAPI Shared und Low Latency, virtuelles Kabel, Loopback | Signal unverfälscht, 0 Unterbrechungen, Tempo exakt |
+| WASAPI Exclusive, USB Audio CODEC (stumm) | Tempo exakt, 0 Aussetzer |
+| WASAPI Exclusive, VB-Audio Cable B | Treiber taktet mit ca. 64 % Tempo; Djing warnt davor |
+| ASIO, Traktor Kontrol S4 MK2 ohne Gerät | saubere Fehlermeldung |
+| ASIO, Traktor Kontrol Z1 (stumm, 4 Ausgänge, 48 kHz, 256 Samples) | Tempo exakt, 11,7 ms, 0 Aussetzer |
+| Traktor Kontrol Z1 als Controller in der laufenden App | verbunden, Stellungen übernommen, 0 Aussetzer im Ton |
+| WASAPI: HD Audio, Monitor MF27C1, CABLE Input, Line 1 (stumm) | Tempo exakt, 0 Aussetzer |
+| ASIO, Voicemeeter Virtual ASIO | öffnet mit 8 Ausgängen, taktet aber mit 56 % Tempo, nicht brauchbar |
+| ASIO, Generic Low Latency; Traktor Audio 10 ohne Gerät | lassen sich nicht öffnen, saubere Fehlermeldung |
+| **Hörprobe Kopfhörer-Cue an Ausgängen 3/4, Abziehen im Betrieb** | **noch nicht an Hardware getestet** |

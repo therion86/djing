@@ -1,0 +1,147 @@
+#include "ControlCatalog.h"
+#include "Text.h"
+
+namespace dj
+{
+void registerAllControls (ControlRegistry& r)
+{
+    using K = ControlKind;
+    const auto add = [&r] (juce::String id, juce::String name, K kind, int phase, double min = 0.0, double max = 1.0, double def = 0.0)
+    {
+        r.add ({ std::move (id), std::move (name), kind, min, max, def, phase });
+    };
+
+    for (int d = 0; d < numDecks; ++d)
+    {
+        const auto prefix = "Deck " + deckLetter (d) + ": ";
+        const auto deck = [&] (const char* id, const char* name, K kind, int phase, double min = 0.0, double max = 1.0, double def = 0.0)
+        {
+            add (deckId (d, id), prefix + T8 (name), kind, d < 2 ? phase : juce::jmax (5, phase), min, max, def);
+        };
+
+        deck ("play", "Play/Pause", K::toggle, 2);
+        deck ("cue", "Cue", K::trigger, 2);
+        deck ("sync", "Beat-Sync", K::toggle, 3);
+        deck ("keylock", "Key Lock", K::toggle, 3);
+        deck ("quantize", "Quantize", K::toggle, 3);
+        deck ("slip", "Slip Mode", K::toggle, 3);
+        deck ("pitch", "Pitch", K::continuous, 3, -1.0, 1.0);
+        deck ("bend.down", "Pitch Bend -", K::trigger, 3);
+        deck ("bend.up", "Pitch Bend +", K::trigger, 3);
+        deck ("loop.in", "Loop In", K::trigger, 3);
+        deck ("loop.out", "Loop Out", K::trigger, 3);
+        deck ("loop.half", "Loop halbieren", K::trigger, 3);
+        deck ("loop.active", "Loop aktiv", K::toggle, 3);
+        deck ("loop.double", "Loop verdoppeln", K::trigger, 3);
+        deck ("loop.roll", "Loop Roll", K::trigger, 3);
+        deck ("jump.back", "Beat Jump zurück", K::trigger, 3);
+        deck ("jump.forward", "Beat Jump vor", K::trigger, 3);
+        deck ("jog", "Jogwheel", K::continuous, 4);
+        deck ("jog.touch", "Jogwheel berührt", K::trigger, 4);
+        deck ("load", "Ausgewählten Track laden", K::trigger, 4);
+        deck ("title", "Als Titel anzeigen", K::toggle, 3);
+        deck ("range", "Pitch-Bereich", K::stepped, 3, 0.0, 3.0, 1.0);
+        deck ("loop.size", "Loop-Länge", K::stepped, 3, 0.0, 10.0, 7.0);
+
+        for (int i = 1; i <= numHotCues; ++i)
+            add (deckId (d, "hotcue." + juce::String (i)), prefix + "Hot Cue " + juce::String (i), K::trigger, d < 2 ? 3 : 5);
+
+        const auto chPrefix = "Kanal " + deckLetter (d) + ": ";
+        const int phase = d < 2 ? 2 : 5;
+        add (channelId (d, "gain"), chPrefix + "Gain", K::continuous, phase, -1.0, 1.0);
+        add (channelId (d, "eq.high"), chPrefix + "High", K::continuous, phase, -1.0, 1.0);
+        add (channelId (d, "eq.mid"), chPrefix + "Mid", K::continuous, phase, -1.0, 1.0);
+        add (channelId (d, "eq.low"), chPrefix + "Low", K::continuous, phase, -1.0, 1.0);
+        add (channelId (d, "kill.high"), chPrefix + "High Kill", K::toggle, phase);
+        add (channelId (d, "kill.mid"), chPrefix + "Mid Kill", K::toggle, phase);
+        add (channelId (d, "kill.low"), chPrefix + "Low Kill", K::toggle, phase);
+        add (channelId (d, "filter"), chPrefix + "Filter", K::continuous, phase, -1.0, 1.0);
+        add (channelId (d, "fader"), chPrefix + "Fader", K::continuous, phase, 0.0, 1.0, 1.0);
+        add (channelId (d, "cue"), chPrefix + T8 ("Kopfhörer-Cue"), K::toggle, phase);
+        add (channelId (d, "xfader"), chPrefix + "Crossfader-Seite", K::stepped, 5, 0.0, 2.0, d % 2 == 0 ? 0.0 : 2.0);
+    }
+
+    add ("mixer.crossfader", "Crossfader", K::continuous, 2, -1.0, 1.0);
+    add ("mixer.crossfader.curve", "Crossfader-Kurve", K::continuous, 2, 0.0, 1.0, 0.5);
+    add ("mixer.master", T8 ("Master-Lautstärke"), K::continuous, 2, 0.0, 1.0, 0.8);
+    add ("mixer.booth", T8 ("Booth-Lautstärke"), K::continuous, 5, 0.0, 1.0, 0.8);
+    add ("mixer.phones", T8 ("Kopfhörerlautstärke"), K::continuous, 2, 0.0, 1.0, 0.5);
+    add ("mixer.cuemix", "Cue-Mix", K::continuous, 2, 0.0, 1.0, 0.0);
+    add ("mixer.limiter", "Limiter", K::toggle, 2, 0.0, 1.0, 1.0);
+    add ("mixer.limiter.ceiling", "Limiter-Schwelle (dB)", K::continuous, 2, -12.0, 0.0, -0.3);
+
+    for (int u = 0; u < numFxUnits; ++u)
+    {
+        const auto prefix = "FX " + juce::String (u + 1) + ": ";
+        add (fxId (u, "type"), prefix + "Effekt", K::stepped, 3, 0.0, 7.0);
+        add (fxId (u, "on"), prefix + "Ein/Aus", K::toggle, 3);
+        add (fxId (u, "mix"), prefix + "Dry/Wet", K::continuous, 3, 0.0, 1.0, 0.5);
+        for (int p = 1; p <= numFxParams; ++p)
+            add (fxId (u, "param." + juce::String (p)), prefix + "Parameter " + juce::String (p), K::continuous, 3, 0.0, 1.0, 0.5);
+        for (int d = 0; d < numDecks; ++d)
+            add (fxId (u, "deck." + juce::String (d + 1)), prefix + "auf Deck " + deckLetter (d), K::toggle, d < 2 ? 3 : 5, 0.0, 1.0, d == u ? 1.0 : 0.0);
+    }
+
+    add ("video.crossfader", "Video-Crossfader", K::continuous, 6, -1.0, 1.0);
+    add ("video.crossfader.link", "Video-Crossfader mit Audio koppeln", K::toggle, 6);
+    add ("video.blackout", "Blackout", K::toggle, 6);
+    add ("video.strobe", "Stroboskop", K::toggle, 6);
+    add ("video.strobe.rate", "Stroboskop-Tempo", K::stepped, 6, 0.0, 3.0, 1.0);
+    add ("video.master", "Video-Master", K::continuous, 6, 0.0, 1.0, 1.0);
+    add ("video.output", "Video-Ausgabe auf zweitem Bildschirm", K::toggle, 6);
+    add ("video.titles", "Titel im Videobild", K::toggle, 6);
+    add ("video.autofade", "Songvideo folgt dem laufenden Deck", K::toggle, 6, 0.0, 1.0, 1.0);
+    add ("video.transition", T8 ("Video-Übergang"), K::stepped, 6, 0.0, 4.0);
+    add ("video.transition.time", T8 ("Dauer des Video-Übergangs (s)"), K::continuous, 6, 0.0, 10.0, 2.0);
+    add ("video.sync", "Songvideo folgt der Songposition", K::toggle, 6, 0.0, 1.0, 1.0);
+    add ("video.autoswitch", "Automatischer Videowechsel", K::stepped, 6, 0.0, 4.0);
+    add ("video.next", T8 ("Nächstes Video des Songs"), K::trigger, 6);
+    add ("video.quantize", "Clips auf den Beat starten", K::toggle, 6);
+    add ("video.testpattern", T8 ("Testbild auf allen Video-Ausgängen"), K::stepped, 7, 0.0, 6.0);
+    add ("video.mapping.next", T8 ("Nächstes Mapping-Preset"), K::trigger, 7);
+    add ("video.mapping.prev", "Voriges Mapping-Preset", K::trigger, 7);
+    for (int l = 0; l <= numVideoLayers; ++l)
+    {
+        const auto prefix = l == 0 ? juce::String ("Songvideo: ") : "Video-Layer " + juce::String (l) + ": ";
+        const auto layer = [&] (const char* id, const char* name, K kind, double min = 0.0, double max = 1.0, double def = 0.0) { add (videoId (l, id), prefix + T8 (name), kind, 6, min, max, def); };
+        layer ("opacity", "Deckkraft", K::continuous, 0.0, 1.0, 1.0);
+        layer ("blend", "Mischmodus", K::stepped, 0.0, 6.0);
+        layer ("scale", "Größe", K::continuous, -1.0, 1.0);
+        layer ("x", "Position waagerecht", K::continuous, -1.0, 1.0);
+        layer ("y", "Position senkrecht", K::continuous, -1.0, 1.0);
+        layer ("rotation", "Drehung", K::continuous, -180.0, 180.0);
+        layer ("fill", "Bild füllen", K::toggle, 0.0, 1.0, 1.0);
+        layer ("brightness", "Helligkeit", K::continuous, -1.0, 1.0);
+        layer ("contrast", "Kontrast", K::continuous, -1.0, 1.0);
+        layer ("saturation", "Sättigung", K::continuous, -1.0, 1.0);
+        layer ("hue", "Farbton", K::continuous, -180.0, 180.0);
+        layer ("fx", "Videoeffekt", K::stepped, 0.0, 11.0);
+        layer ("fx.amount", "Effektstärke", K::continuous, 0.0, 1.0, 0.5);
+        layer ("mask", "Maske", K::stepped, 0.0, 4.0);
+        layer ("mask.size", "Maskengröße", K::continuous, 0.0, 1.0, 0.8);
+        layer ("mask.soft", "Weiche Maskenkante", K::continuous, 0.0, 1.0, 0.1);
+        layer ("mask.invert", "Maske umkehren", K::toggle);
+        if (l == 0)
+            continue;
+        layer ("side", "Crossfader-Seite", K::stepped, 0.0, 2.0, 1.0);
+        layer ("fade", "Überblendzeit (s)", K::continuous, 0.0, 5.0, 0.2);
+        layer ("clear", "Clip stoppen", K::trigger);
+        for (int c = 0; c < numClipColumns; ++c)
+            add (clipId (l - 1, c), prefix + "Clip " + juce::String (c + 1), K::trigger, 6);
+    }
+
+    add ("controller.shift", "Shift (Controller)", K::trigger, 4);
+    add ("controller.learn", "MIDI Learn", K::toggle, 4);
+    add ("library.scroll", T8 ("Bibliothek blättern"), K::stepped, 4, -1.0e6, 1.0e6);
+    add ("nowplaying.on", "Titelanzeige auf zweitem Bildschirm", K::toggle, 6);
+
+    // Auch die Oberfläche läuft über die Registry und wird damit später per MIDI steuerbar.
+    add ("ui.fourdecks", "4 Decks anzeigen", K::toggle, 1);
+    add ("ui.show.mixer", "Mixer anzeigen", K::toggle, 1, 0.0, 1.0, 1.0);
+    add ("ui.show.effects", "Effekte anzeigen", K::toggle, 1, 0.0, 1.0, 1.0);
+    add ("ui.show.library", "Bibliothek anzeigen", K::toggle, 1, 0.0, 1.0, 1.0);
+    add ("ui.show.video", "Video-Sektion anzeigen", K::toggle, 1);
+    add ("ui.fullscreen", "Vollbild", K::toggle, 1);
+    add ("ui.scale", "Skalierung der Bedienelemente", K::continuous, 1, 0.8, 1.5, 1.0);
+}
+}

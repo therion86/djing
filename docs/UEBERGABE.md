@@ -1,0 +1,45 @@
+# Übergabe
+
+Stand: 24.12.2026, Version 1.0.0.
+
+## Startprompt für einen neuen Chat
+
+> Lies CLAUDE.md, docs/UEBERGABE.md, docs/STATUS.md und docs/ARCHITEKTUR.md. Baue das Projekt mit `scripts\build.ps1 -Test` und sag mir kurz, ob alles läuft. Danach geht es mit Phase 9 (Licht) weiter: Frag mich zuerst nach meinen Lampen.
+
+## Stand
+
+- Phasen 1 bis 8 sind umgesetzt. Einzelheiten und offene Hardwareproben stehen in `STATUS.md`.
+- Release-Build: alle Unit-Tests und der Oberflächentest bestanden, Paket gebaut.
+- **Noch offen aus Phase 8, nur direkt am Haupt-PC ohne Remotedesktop:**
+  - 60-Minuten-Belastungsprobe des Pakets wiederholen. Beim ersten Versuch war eine Remotedesktop-Verbindung aktiv, sie verändert Monitore und Ton und bremst das Bild (Pausen bis 15 s). Bis Minute 11 kein Absturz, kein gemeldeter Aussetzer; als Nachweis zählt das nicht. Das Ergebnis gehört in `STATUS.md`, Abschnitt *Belastungstest*.
+  - Debug-Tests wiederholen (`scripts\build.ps1 -Config Debug -Test`). Zuletzt scheiterte ein Test mit „zu wenige Bilder“ (Bildrate der Video-Engine), während Belastungsprobe und Remotedesktop liefen. Ob das die Ursache war, ist nicht bestätigt.
+
+## Zweiter PC einrichten
+
+1. Git und die *Visual Studio Build Tools* mit „Desktopentwicklung mit C++“ (enthält CMake und Ninja) müssen vorhanden sein.
+2. Repository klonen, `scripts\build.ps1 -Test` ausführen. Beim ersten Mal lädt das Skript JUCE und Signalsmith nach `external/`.
+
+Nicht im Repository: `external/`, `build/`, `dist/`, Testvideos sowie die Einstellungen und die Bibliothek aus `%APPDATA%\Djing`.
+Nur am Haupt-PC möglich: Tests mit Traktor Kontrol Z1, zwei Ausgabemonitoren und dem Licht-Node.
+
+Vor dem Gerätewechsel immer committen und pushen, am anderen Gerät zuerst pullen.
+
+## Als Nächstes: Lichtsteuerung
+
+Wunsch: „eine art dot2 on pc variante. einfache oberfläche und schöne steuerung“, integriert in Djing.
+Vorhanden: grandMA3 4Port Node, Anschluss über LAN. **Lampen (Hersteller, Modell, Anzahl, DMX-Modus) sind noch nicht bekannt, zuerst erfragen.**
+
+Vorgeschlagene Aufteilung, vom Auftraggeber noch nicht im Einzelnen bestätigt:
+
+| Phase | Inhalt |
+|---|---|
+| 9 | Ausgabe über Art-Net und sACN, Patch, Gerätebibliothek (GDTF) |
+| 10 | Gruppen, Presets, Cues, Executoren |
+| 11 | Effekte im Takt, Licht je Song |
+| 12 | 2D-Bühnenansicht |
+
+Festlegungen:
+- Art-Net/sACN senden, das MA-eigene Netzprotokoll nicht nachbauen. Der Node muss dafür laut MA-Handbuch in Mode 2 stehen; am Gerät noch nicht geprüft.
+- Eigener Thread für die Ausgabe. Audio behält Vorrang.
+- Stroboskop ist beim Start immer aus, Blackout immer erreichbar.
+- Alle Lichtfunktionen über die ControlRegistry, damit MIDI Learn sofort geht.

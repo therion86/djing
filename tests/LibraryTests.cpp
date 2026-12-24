@@ -1,0 +1,352 @@
+#include "Rig.h"
+#include <iostream>
+#include "audio/AudioDecoder.h"
+#include "audio/TrackLoader.h"
+#include "core/Musical.h"
+#include "library/MusicLibrary.h"
+
+using namespace dj;
+using namespace testing;
+
+struct LibraryTests : juce::UnitTest
+{
+    LibraryTests() : UnitTest ("MusicLibrary") {}
+
+    static bool waitFor (const std::function<bool()>& condition, int ms = 20000)
+    {
+        const auto end = juce::Time::getMillisecondCounter() + (juce::uint32) ms;
+        while (! condition() && juce::Time::getMillisecondCounter() < end)
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (10);
+        return condition();
+    }
+
+    static void writeTone (const juce::File& f, double bpm, const juce::String& title, const juce::String& artist)
+    {
+        f.getParentDirectory().createDirectory();
+        std::unique_ptr<juce::OutputStream> stream = f.createOutputStream();
+        juce::OggVorbisAudioFormat ogg;
+        juce::WavAudioFormat wav;
+        juce::AudioFormat& format = f.hasFileExtension ("ogg") ? (juce::AudioFormat&) ogg : wav;
+        std::unordered_map<juce::String, juce::String> tags;
+        if (title.isNotEmpty()) { tags["id3title"] = title; tags["id3artist"] = artist; }
+        auto writer = format.createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (44100.0).withNumChannels (2).withBitsPerSample (16).withMetadataValues (tags));
+        juce::AudioBuffer<float> b (2, 44100 * 15);
+        for (int i = 0; i < b.getNumSamples(); ++i)
+        {
+            const double p = std::fmod (i / 44100.0, 60.0 / bpm);
+            const float v = (float) (0.7 * std::exp (-p * 14.0) * std::sin (pi2 * 60.0 * p) + 0.05 * std::sin (pi2 * 440.0 * i / 44100.0));
+            b.setSample (0, i, v); b.setSample (1, i, v);
+        }
+        writer->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+    }
+
+    void runTest() override
+    {
+        using View = MusicLibrary::View;
+        using Column = MusicLibrary::Column;
+        const auto dir = juce::File::createTempFile (juce::String::fromUTF8 ("djing-bücherei"));
+        const auto music = dir.getChildFile ("Musik"), db = dir.getChildFile ("library.db");
+        writeTone (music.getChildFile ("a.ogg"), 128.0, juce::String::fromUTF8 ("Größter Hit"), "Zebra");
+        writeTone (music.getChildFile ("Sub/Anna - Zweiter.wav"), 100.0, {}, {});
+        writeTone (music.getChildFile ("Sub/Dritter.wav"), 140.0, {}, {});
+        music.getChildFile ("notiz.txt").replaceWithText ("keine Musik");
+        const auto original = juce::MemoryBlock ([&] { juce::MemoryBlock m; music.getChildFile ("a.ogg").loadFileAsData (m); return m; }());
+        const auto originalTime = music.getChildFile ("a.ogg").getLastModificationTime();
+        std::int64_t hit = 0, anna = 0, playlist = 0;
+
+        beginTest ("Import, Tags, Analyse");
+        {
+            MusicLibrary lib (db);
+            juce::String message;
+            lib.onMessage = [&] (auto& m) { message = m; };
+            lib.import ({ music });
+            expect (waitFor ([&] { return lib.size() == 3 && ! lib.isImporting() && lib.openAnalyses() == 0; }), "Zeitlimit");
+            waitFor ([] { return false; }, 100);
+            const auto ids = lib.query (View::all, 0, {}, Column::title, true);
+            expectEquals ((int) ids.size(), 3);
+            for (auto id : ids)
+            {
+                auto* t = lib.find (id);
+                logMessage ("  " + t->stored.artist + " | " + t->stored.title + " | " + juce::String (t->stored.bpm, 2) + " | " + keyText (t->stored.key) + " | " + juce::String (t->duration, 2) + " s");
+                if (t->stored.title == juce::String::fromUTF8 ("Größter Hit")) hit = id;
+                if (t->stored.artist == "Anna") anna = id;
+            }
+            expect (hit != 0 && anna != 0, "OGG-Tags und Name aus Datei");
+            if (hit == 0 || anna == 0) return;
+            expectWithinAbsoluteError (lib.find (hit)->stored.bpm, 128.0, 0.05);
+            expectWithinAbsoluteError (lib.find (anna)->stored.bpm, 100.0, 0.05);
+            expectEquals (lib.find (anna)->stored.title, juce::String ("Zweiter"));
+            expectWithinAbsoluteError (lib.find (hit)->duration, 15.0, 0.1);
+
+            beginTest ("Suche, Sortierung, Favoriten, Notizen, Playlists, Historie");
+            expectEquals ((int) lib.query (View::all, 0, juce::String::fromUTF8 ("größter zebra"), Column::title, true).size(), 1);
+            expectEquals ((int) lib.query (View::all, 0, "gibtsnicht", Column::title, true).size(), 0);
+            expect (lib.query (View::all, 0, {}, Column::bpm, true).front() == anna);
+            expect (lib.query (View::all, 0, {}, Column::bpm, false).back() == anna);
+            lib.setFavorite (hit, true);
+            lib.setNotes (anna, "Guter Einstieg; DROP TABLE tracks; '\"", "warmup, house");
+            expect (lib.query (View::favorites, 0, {}, Column::title, true) == std::vector<std::int64_t> { hit });
+            expectEquals ((int) lib.query (View::all, 0, "warmup", Column::title, true).size(), 1);
+            playlist = lib.createPlaylist ("Samstag");
+            lib.addToPlaylist (playlist, { anna, hit, anna });
+            expect (lib.query (View::playlist, playlist, {}, (Column) 0, true) == std::vector<std::int64_t> { anna, hit });
+
+            beginTest ("Cues und Grid werden ueber den Loader gespeichert");
+            ControlRegistry registry;
+            registerAllControls (registry);
+            AudioEngine engine (registry);
+            TrackLoader loader (engine, registry, &lib);
+            loader.load (0, lib.find (hit)->file());
+            expect (waitFor ([&] { return loader.getTrack (0) != nullptr && loader.getTrack (0)->isComplete(); }));
+            auto track = loader.getTrack (0);
+            expectEquals (track->title, juce::String::fromUTF8 ("Größter Hit"));
+            expectWithinAbsoluteError (track->meta.bpm.load(), 128.0, 0.05);
+            track->meta.hotCues[2] = 7.123456789;
+            track->meta.cue = 1.5;
+            track->meta.bpm = 127.9;
+            track->meta.changed();
+            expect (waitFor ([&] { return std::abs (lib.find (hit)->stored.bpm - 127.9) < 1.0e-9; }));
+            track->meta.hotCues[5] = 9.0;
+            track->meta.changed();
+            loader.load (0, lib.find (anna)->file());        // ohne Pause fuer den Timer
+            expectWithinAbsoluteError (lib.find (hit)->stored.hotCues[5], 9.0, 1.0e-9, "Aenderung kurz vor dem Laden verloren");
+            expect (waitFor ([&] { return loader.getTrack (0) != track && ! loader.isLoading (0); }));
+            loader.assign (0, track);
+            lib.played (*track, 0);
+            expectEquals (lib.find (hit)->playCount, 1);
+            loader.load (1, lib.find (hit)->file());
+            expect (loader.getTrack (1) == track, "Gleiche Datei auf zwei Decks teilt sich den Track");
+        }
+
+        beginTest ("Alles ist nach Neustart noch da");
+        {
+            MusicLibrary lib (db);
+            expect (lib.getWarning().isEmpty());
+            auto* t = lib.find (hit);
+            expect (t != nullptr && t->favorite);
+            if (t == nullptr) return;
+            expectWithinAbsoluteError (t->stored.hotCues[2], 7.123456789, 1.0e-9);
+            expectEquals (t->stored.hotCues[0], -1.0);
+            expectEquals (t->stored.cue, 1.5);
+            expectEquals (lib.find (anna)->comment, juce::String ("Guter Einstieg; DROP TABLE tracks; '\""));
+            expect (lib.query (View::history, 0, {}, (Column) 0, true) == std::vector<std::int64_t> { hit });
+            expectEquals (lib.getPlaylists().front().name, juce::String ("Samstag"));
+
+            beginTest ("Verschobene Dateien werden erkannt, Cues bleiben erhalten");
+            const auto moved = dir.getChildFile ("Neu/umbenannt.ogg");
+            moved.getParentDirectory().createDirectory();
+            expect (music.getChildFile ("a.ogg").moveFileTo (moved));
+            lib.startBackgroundWork();
+            expect (waitFor ([&] { return lib.find (hit)->missing; }), "als fehlend erkannt");
+            expectEquals ((int) lib.query (View::missing, 0, {}, Column::title, true).size(), 1);
+            expect (waitFor ([&] { return dir.getChildFile ("library.db.bak").existsAsFile(); }), "Sicherung angelegt");
+            lib.searchMissingIn (dir);
+            expect (waitFor ([&] { return ! lib.find (hit)->missing; }));
+            expectEquals (lib.find (hit)->path, moved.getFullPathName());
+            expectWithinAbsoluteError (lib.find (hit)->stored.hotCues[2], 7.123456789, 1.0e-9);
+
+            juce::MemoryBlock now;
+            moved.loadFileAsData (now);
+            expect (now == original && moved.getLastModificationTime() == originalTime, "Originaldatei unveraendert");
+
+            lib.remove ({ anna });
+            expect (lib.size() == 2 && music.getChildFile ("Sub/Anna - Zweiter.wav").existsAsFile(), "Entfernen loescht keine Datei");
+            expectEquals ((int) lib.query (View::playlist, playlist, {}, (Column) 0, true).size(), 1);
+        }
+
+        beginTest ("MP3-Tags und eingebettetes Cover");
+        {
+            juce::Image image (juce::Image::RGB, 40, 40, true);
+            image.clear (image.getBounds(), juce::Colours::red);
+            juce::MemoryOutputStream png, frames, mp3;
+            juce::PNGImageFormat().writeImageToStream (image, png);
+            const auto frame = [&frames] (const char* id, const void* data, size_t size)
+            {
+                frames.write (id, 4);
+                frames.writeIntBigEndian ((int) size);
+                frames.writeShort (0);
+                frames.write (data, size);
+            };
+            frame ("TIT2", "\0Nachtfahrt", 11);
+            frame ("TPE1", "\0Testband", 9);
+            juce::MemoryOutputStream picture;
+            picture.write ("\0image/png\0\x03\0", 13);
+            picture.write (png.getData(), png.getDataSize());
+            frame ("APIC", picture.getData(), picture.getDataSize());
+            const auto size = (int) frames.getDataSize();
+            mp3.write ("ID3\x03\0\0", 6);
+            for (int shift = 21; shift >= 0; shift -= 7)
+                mp3.writeByte ((char) ((size >> shift) & 127));
+            mp3.write (frames.getData(), frames.getDataSize());
+            for (int i = 0; i < 200; ++i)       // stille Frames, 128 kbit/s, 44,1 kHz
+            {
+                mp3.write ("\xff\xfb\x90\x00", 4);
+                mp3.writeRepeatedByte (0, 413);
+            }
+            const auto f = dir.getChildFile ("cover.mp3");
+            f.replaceWithData (mp3.getData(), mp3.getDataSize());
+            const auto m = Metadata::read (f);
+            expectEquals (m.title, juce::String ("Nachtfahrt"));
+            expectEquals (m.artist, juce::String ("Testband"));
+            expectWithinAbsoluteError (m.duration, 5.22, 0.2);
+            const auto cover = Metadata::readCover (f);
+            expect (cover.isValid() && cover.getWidth() == cover.getHeight(), "Cover fehlt");
+            if (cover.isValid())
+                expect (cover.getPixelAt (cover.getWidth() / 2, cover.getHeight() / 2).getRed() > 200, "Cover falsch");
+        }
+
+        beginTest ("Beschaedigte Datenbank: Sicherung wird benutzt");
+        {
+            for (auto* e : { "-wal", "-shm" }) dir.getChildFile (juce::String ("library.db") + e).deleteFile();
+            db.replaceWithText ("das ist keine Datenbank, sondern Text mit genug Zeichen fuer einen Kopf ........................................................");
+            MusicLibrary lib (db);
+            expect (lib.getWarning().isNotEmpty());
+            expect (lib.find (hit) != nullptr, "Track aus Sicherung");
+            expectEquals (dir.findChildFiles (juce::File::findFiles, false, "library.db.defekt-*").size(), 1);
+        }
+
+        beginTest ("Musikordner: neu, geaendert, verschoben, geloescht, Laufwerk weg");
+        {
+            const auto root = dir.getChildFile ("Sammlung"), db2 = dir.getChildFile ("ordner.db");
+            writeTone (root.getChildFile ("Eins.wav"), 120.0, {}, {});
+            writeTone (root.getChildFile ("House/Zwei.wav"), 124.0, {}, {});
+            writeTone (root.getChildFile ("House/Drei.wav"), 130.0, {}, {});
+            root.getChildFile ("House/._Drei.wav").replaceWithText ("macOS-Rest");
+            MusicLibrary lib (db2);
+            juce::StringArray messages;
+            lib.onMessage = [&] (auto& m) { messages.add (m); };
+            const auto idle = [&] { return waitFor ([&] { return ! lib.isChecking() && ! lib.isImporting() && lib.openAnalyses() == 0; }) && (waitFor ([] { return false; }, 60), true); };
+            const auto byTitle = [&] (const char* t) -> const LibraryTrack* { for (auto id : lib.query (View::all, 0, {}, Column::title, true)) if (lib.find (id)->stored.title == t) return lib.find (id); return nullptr; };
+            const auto recheck = [&] { lib.checkFolders(); expect (idle(), "Zeitlimit"); return lib.getLastCheck(); };
+
+            expect (lib.addFolder (root.getChildFile ("House")).wasOk());
+            expect (idle());
+            expectEquals (lib.size(), 2);
+            expect (lib.addFolder (root).wasOk(), "uebergeordneter Ordner nimmt den alten auf");
+            expect (idle());
+            expect (lib.getFolders().size() == 1 && lib.getFolders()[0].tracks == 3 && lib.size() == 3);
+            expect (lib.addFolder (root.getChildFile ("House")).failed(), "schon enthalten");
+
+            auto r = recheck();
+            expect (r.files == 3 && r.added + r.changed + r.moved + r.missing + r.restored + r.failed == 0, r.text());
+
+            const auto zwei = byTitle ("Zwei")->stored.id;
+            lib.setNotes (zwei, "Notiz", "peak");
+            lib.setFavorite (zwei, true);
+            const double bpm = lib.find (zwei)->stored.bpm;
+            expectWithinAbsoluteError (bpm, 124.0, 0.05);
+            root.getChildFile ("House/Zwei.wav").setLastModificationTime (juce::Time::getCurrentTime() + juce::RelativeTime::minutes (5.0));
+            root.getChildFile ("Techno").createDirectory();
+            root.getChildFile ("House/Drei.wav").moveFileTo (root.getChildFile ("Techno/Drei neu.wav"));
+            const auto drei = byTitle ("Drei")->stored.id;
+            root.getChildFile ("Eins.wav").deleteFile();
+            writeTone (root.getChildFile ("Techno/Vier.wav"), 140.0, {}, {});
+            r = recheck();
+            expect (r.added == 1 && r.changed == 1 && r.moved == 1 && r.missing == 1 && r.restored == 0, r.text());
+            expect (lib.find (zwei)->comment == "Notiz" && lib.find (zwei)->favorite && juce::exactlyEqual (lib.find (zwei)->stored.bpm, bpm), "Notizen und Grid bleiben");
+            expect (lib.find (drei)->path.endsWith ("Drei neu.wav") && ! lib.find (drei)->missing && lib.size() == 4);
+            expect (byTitle ("Eins")->missing);
+
+            lib.remove ({ byTitle ("Vier")->stored.id });
+            r = recheck();
+            expect (r.added == 0 && byTitle ("Vier") == nullptr, "Entfernte Tracks kommen nicht zurueck");
+            lib.import ({ root.getChildFile ("Techno/Vier.wav") });
+            expect (idle() && byTitle ("Vier") != nullptr, "ausser man importiert sie ausdruecklich");
+
+            const auto away = dir.getChildFile ("abgezogen");
+            expect (root.moveFileTo (away));
+            r = recheck();
+            expect (! lib.getFolders()[0].available && r.missing == 3 && lib.size() == 4, r.text());
+            expect (away.moveFileTo (root));
+            r = recheck();
+            expect (lib.getFolders()[0].available && r.restored == 3 && r.changed == 0, r.text());
+            lib.removeFolder (lib.getFolders()[0].id);
+            expect (lib.getFolders().empty() && lib.size() == 4);
+        }
+
+        beginTest ("Abgleich vieler Dateien ist schnell");
+        {
+            const auto root = dir.getChildFile ("viele"), db3 = dir.getChildFile ("viele.db");
+            for (int f = 0; f < 100; ++f)
+            {
+                const auto folder = root.getChildFile ("Album " + juce::String (f));
+                folder.createDirectory();
+                for (int i = 0; i < 50; ++i) folder.getChildFile ("Titel " + juce::String (i) + ".mp3").create();
+            }
+            std::vector<FileEntry> entries;
+            expect (scanFolder (root.getFullPathName(), std::atomic<bool> { false }, entries));
+            expectEquals ((int) entries.size(), 5000);
+            {
+                DatabaseManager d (db3);
+                DatabaseManager::Transaction t (d);
+                DatabaseManager::Statement s (d, "INSERT INTO tracks (path, title, analyzed, file_size, file_time) VALUES (?,?,1,?,?)");
+                for (auto& e : entries) s.bind (e.path).bind (juce::File (e.path).getFileNameWithoutExtension()).bind (e.size).bind (e.time).run();
+                DatabaseManager::Statement (d, "INSERT INTO folders (path) VALUES (?)").bind (root.getFullPathName()).run();
+            }
+            MusicLibrary lib (db3);
+            lib.startBackgroundWork();
+            expect (waitFor ([&] { return ! lib.isChecking() && lib.getLastCheck().seconds >= 0.0; }));
+            const auto r = lib.getLastCheck();
+            logMessage ("  5000 Dateien in 100 Ordnern: " + juce::String (r.seconds * 1000.0, 0) + " ms, " + r.text());
+            expect (r.files == 5000 && r.added + r.changed + r.missing == 0 && r.seconds < 2.0);
+        }
+
+        beginTest ("Grosse Bibliothek bleibt schnell");
+        {
+            const auto big = dir.getChildFile ("gross.db");
+            {
+                DatabaseManager d (big);
+                DatabaseManager::Transaction t (d);
+                DatabaseManager::Statement s (d, "INSERT INTO tracks (path, title, artist, bpm, analyzed) VALUES (?,?,?,?,1)");
+                for (int i = 0; i < 30000; ++i)
+                    s.bind ("Z:\\x\\" + juce::String (i) + ".mp3").bind ("Titel " + juce::String (i * 7919 % 30000)).bind ("Interpret " + juce::String (i % 500)).bind (100.0 + i % 60).run();
+            }
+            const auto t0 = juce::Time::getMillisecondCounterHiRes();
+            MusicLibrary lib (big);
+            const auto t1 = juce::Time::getMillisecondCounterHiRes();
+            const auto found = lib.query (View::all, 0, "interpret 42", Column::title, true);
+            const auto t2 = juce::Time::getMillisecondCounterHiRes();
+            logMessage ("  30000 Tracks: Laden " + juce::String (t1 - t0, 0) + " ms, Suche und Sortierung " + juce::String (t2 - t1, 0) + " ms, Treffer " + juce::String ((int) found.size()));
+            expect (lib.size() == 30000 && ! found.empty());
+        }
+        dir.deleteRecursively();
+    }
+};
+
+static LibraryTests libraryTests;
+
+/** Misst Einlesen und Abgleich eines echten Ordners mit einer temporären Datenbank. Dateien werden nur gelesen. */
+int runLibraryTool (const juce::String& path)
+{
+    const auto dir = juce::File::createTempFile ("djing-lib");
+    {
+        std::vector<FileEntry> entries;
+        const auto now = [] { return juce::Time::getMillisecondCounterHiRes(); };
+        auto t0 = now();
+        const bool ok = scanFolder (path, std::atomic<bool> { false }, entries);
+        std::cout << "Verzeichnis: " << (ok ? "" : "FEHLER ") << entries.size() << " Dateien, " << now() - t0 << " ms" << std::endl;
+        const auto wait = [] (MusicLibrary& l) { while (l.isChecking() || l.isImporting()) juce::MessageManager::getInstance()->runDispatchLoopUntil (20); juce::MessageManager::getInstance()->runDispatchLoopUntil (50); };
+        const auto report = [&] (MusicLibrary& l) { std::cout << "  Pruefzeit " << l.getLastCheck().seconds * 1000.0 << " ms, gesamt " << now() - t0 << " ms: " << l.getLastCheck().text() << std::endl; };
+        {
+            MusicLibrary l (dir.getChildFile ("library.db"));
+            t0 = now();
+            l.addFolder (juce::File (path));
+            wait (l);
+            std::cout << "Erstes Einlesen" << std::endl;
+            report (l);
+            const int open = l.openAnalyses();
+            const auto a0 = now();
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (20000);
+            if (const int done = open - l.openAnalyses(); done > 0) std::cout << "Analyse: " << (now() - a0) / done << " ms je Track, offen " << l.openAnalyses() << std::endl;
+        }
+        t0 = now();
+        MusicLibrary l (dir.getChildFile ("library.db"));
+        std::cout << "Neustart: Bibliothek geladen nach " << now() - t0 << " ms" << std::endl;
+        t0 = now();
+        l.startBackgroundWork();
+        wait (l);
+        report (l);
+    }
+    dir.deleteRecursively();
+    return 0;
+}

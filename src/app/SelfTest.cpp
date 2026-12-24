@@ -1,0 +1,591 @@
+#include "SelfTest.h"
+#include "AppContext.h"
+#include "audio/AudioDecoder.h"
+#include "ui/MappingEditor.h"
+#include "ui/GridEditor.h"
+#include "ui/MainComponent.h"
+#include "ui/SettingsView.h"
+#include "ui/VideoDialogs.h"
+#include "video/NowPlaying.h"
+#include "video/VideoManager.h"
+#include <windows.h>
+#include <crtdbg.h>
+
+namespace dj
+{
+static void checkTree (juce::Component& parent, const juce::String& context, juce::StringArray& errors)
+{
+    juce::Array<juce::Component*> controls;
+    for (auto* child : parent.getChildren())
+    {
+        if (! child->isVisible() || dynamic_cast<juce::TooltipWindow*> (child) != nullptr)
+            continue;
+
+        const auto name = juce::String (typeid (*child).name()) + " \"" + child->getName() + "\" " + child->getBounds().toString();
+        const bool own = dynamic_cast<BoundButton*> (child) != nullptr || dynamic_cast<BoundSlider*> (child) != nullptr;
+        if (own)
+        {
+            if (child->getWidth() < 14 || child->getHeight() < 14)
+                errors.add (context + ": zu klein: " + name);
+            if (! parent.getLocalBounds().contains (child->getBounds()))
+                errors.add (context + ": ausserhalb: " + name);
+            for (auto* other : controls)
+                if (other->getBounds().intersects (child->getBounds()))
+                    errors.add (context + ": ueberlappt: " + name + " mit \"" + other->getName() + "\" " + other->getBounds().toString());
+            if (auto* button = dynamic_cast<BoundButton*> (child))
+            {
+                const auto font = button->getLookAndFeel().getTextButtonFont (*button, button->getHeight());
+                if (juce::GlyphArrangement::getStringWidthInt (font, button->getButtonText()) > button->getWidth() - 2)
+                    errors.add (context + ": Text abgeschnitten: " + name);
+            }
+            controls.add (child);
+        }
+        else
+        {
+            checkTree (*child, context, errors);
+        }
+    }
+}
+
+/** Verarbeitet Windows-Nachrichten, ohne die Anwendung mit verschachtelten Schleifen zu bauen. */
+static void pumpMessages (int ms)
+{
+    for (const auto end = juce::Time::getMillisecondCounter() + (juce::uint32) ms; juce::Time::getMillisecondCounter() < end; juce::Thread::sleep (1))
+        for (MSG m; PeekMessageW (&m, nullptr, 0, 0, PM_REMOVE);)
+        {
+            TranslateMessage (&m);
+            DispatchMessageW (&m);
+        }
+}
+
+/** Synthetischer Beat mit 120 BPM als echte Datei, damit der ganze Weg vom Import bis zum Deck läuft. */
+static juce::File writeTestBeat (const juce::File& dir, int number)
+{
+    const auto file = dir.getChildFile (juce::String ("Selbsttest - Testbeat ") + (juce::StringArray { "Eins", "Zwei", "Drei", "Vier" }[number - 1]) + ".wav");
+    juce::Random random (number);
+    juce::AudioBuffer<float> x (2, 48000 * 60);
+    for (int i = 0; i < x.getNumSamples(); ++i)
+    {
+        const double beat = std::fmod (i / 24000.0, 1.0), off = std::fmod (beat + 0.5, 1.0);
+        const auto v = (float) (0.8 * std::exp (-beat * 9.0) * std::sin (300.0 * std::exp (-beat * 5.0) / 5.0)
+                                + 0.25 * std::exp (-off * 25.0) * (random.nextFloat() * 2.0f - 1.0f));
+        x.setSample (0, i, v);
+        x.setSample (1, i, v);
+    }
+    file.deleteFile();      // createOutputStream hängt sonst an
+    std::unique_ptr<juce::OutputStream> stream = file.createOutputStream();
+    if (auto writer = juce::WavAudioFormat().createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (48000.0).withNumChannels (2).withBitsPerSample (16)))
+        writer->writeFromAudioSampleBuffer (x, 0, x.getNumSamples());
+    return file;
+}
+
+static void runEngine (AppContext& app, int blocks)
+{
+    float data[4][480];
+    float* out[] { data[0], data[1], data[2], data[3] };
+    for (int i = 0; i < blocks; ++i)
+        app.engine.process (out, 4, 480);
+}
+
+/** Echte Engine ohne Gerät: Tracks laden, abspielen und Audioblöcke von Hand rechnen. */
+static void loadTestTracks (AppContext& app, const juce::File& dir, juce::StringArray& errors)
+{
+    auto files = app.startTracks;
+    while (files.size() < AudioEngine::numDecks)
+        files.add (writeTestBeat (dir, files.size() + 1));
+
+    for (int d = 0; d < AudioEngine::numDecks; ++d)
+    {
+        std::shared_ptr<Track> track;
+        TrackLoader::decode (files[d], std::atomic<bool> { false }, [&] (auto t) { track = t; }, app.library.lookup (files[d]));
+        if (track == nullptr)
+        {
+            errors.add ("Track nicht ladbar: " + files[d].getFullPathName());
+            continue;
+        }
+        if (track->meta.bpm.load() <= 0.0)
+            errors.add ("Kein Tempo erkannt: " + track->title);
+        for (size_t i = 0; i < 5; ++i)
+            track->meta.hotCues[i] = 4.0 + 8.0 * (double) i;
+        app.library.save (*track);
+        app.loader.assign (d, track);
+        app.registry.get (deckId (d, "play")).set (0.0);
+    }
+
+    runEngine (app, 1);
+    for (int d = 0; d < AudioEngine::numDecks; ++d)
+    {
+        app.engine.deck (d).seek (48000.0 * (10 + 12 * d));
+        app.registry.get (deckId (d, "play")).set (1.0);
+    }
+    app.registry.get (deckId (0, "loop.active")).set (1.0);
+    app.library.createPlaylist ("Warm-up");
+    runEngine (app, 100);
+}
+
+template <typename T>
+static T* findChild (juce::Component& parent, const std::function<bool (T&)>& matches = [] (T&) { return true; })
+{
+    for (auto* child : parent.getChildren())
+    {
+        if (auto* t = dynamic_cast<T*> (child); t != nullptr && matches (*t))
+            return t;
+        if (auto* t = findChild<T> (*child, matches))
+            return t;
+    }
+    return nullptr;
+}
+
+static juce::MouseEvent mouseAt (juce::Component& c, juce::Point<float> p, juce::Point<float> down, int modifiers = juce::ModifierKeys::leftButtonModifier)
+{
+    const auto now = juce::Time::getCurrentTime();
+    return { juce::Desktop::getInstance().getMainMouseSource(), p, juce::ModifierKeys (modifiers), 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c, now, down, now, 1, p != down };
+}
+
+/** Bedient Deck und Bibliothek über dieselben Methoden, die JUCE bei echten Eingaben aufruft. */
+static void checkInteraction (AppContext& app, MainComponent& main, juce::StringArray& errors)
+{
+    const auto expect = [&errors] (bool ok, const char* what) { if (! ok) errors.add (juce::String ("Bedienung: ") + what); };
+    auto& r = app.registry;
+    auto track = app.loader.getTrack (0);
+    auto* wave = findChild<WaveformView> (main);
+    auto* cue = findChild<BoundButton> (main, [] (auto& b) { return b.getButtonText() == "2"; });
+    auto* range = findChild<BoundButton> (main, [] (auto& b) { return b.getButtonText() == "8%"; });
+    auto* table = findChild<juce::TableListBox> (main);
+    auto* search = findChild<juce::TextEditor> (main);
+    if (track == nullptr || wave == nullptr || cue == nullptr || range == nullptr || table == nullptr || search == nullptr)
+        return expect (false, "Bedienelemente nicht gefunden");
+
+    // Titel von Hand festlegen: immer nur ein Deck, erlischt mit dem Stopp
+    // Ohne Audiogerät hält AudioDevices die Decks an; der Test drückt Play daher laufend nach.
+    std::array<bool, 2> playing { true, true };
+    const auto settle = [&] (int ms)
+    {
+        for (int t = 0; t < ms; t += 20)
+        {
+            for (int d = 0; d < 2; ++d)
+                r.get (deckId (d, "play")).set (playing[(size_t) d] ? 1.0 : 0.0);
+            r.dispatchChanges();
+            pumpMessages (20);
+        }
+        r.dispatchChanges();
+    };
+    auto &titleA = r.get (deckId (0, "title")), &titleB = r.get (deckId (1, "title"));
+    settle (400);
+    const int automatic = app.nowPlaying.getShownDeck(), chosen = automatic == 0 ? 1 : 0;
+    r.get (deckId (chosen, "title")).set (1.0);
+    settle (400);
+    expect (automatic >= 0 && app.nowPlaying.getShownDeck() == chosen, "TITEL waehlt das Deck nicht");
+    r.get (deckId (automatic, "title")).set (1.0);
+    settle (400);
+    expect (app.nowPlaying.getShownDeck() == automatic && titleA.isOn() != titleB.isOn(), "TITEL gilt nicht fuer genau ein Deck");
+    playing[(size_t) automatic] = false;
+    settle (2500);
+    expect (app.nowPlaying.getShownDeck() == chosen && ! titleA.isOn() && ! titleB.isOn(), "Automatik uebernimmt nach dem Stopp nicht");
+    r.get (deckId (automatic, "title")).set (1.0);
+    settle (300);
+    expect (! r.get (deckId (automatic, "title")).isOn(), "TITEL auf stehendem Deck bleibt an");
+
+    r.get (deckId (0, "loop.active")).set (0.0);
+    r.get (deckId (0, "play")).set (0.0);
+    r.get (deckId (1, "play")).set (0.0);
+    runEngine (app, 30);
+    main.updateDisplays();
+
+    const auto before = app.engine.deck (0).getPosition().frame;
+    const juce::Point<float> start (200.0f, 20.0f);
+    wave->mouseDown (mouseAt (*wave, start, start));
+    runEngine (app, 5);
+    wave->mouseDrag (mouseAt (*wave, start.translated (-100.0f, 0.0f), start));
+    runEngine (app, 60);
+    wave->mouseUp (mouseAt (*wave, start.translated (-100.0f, 0.0f), start));
+    runEngine (app, 10);
+    expect (app.engine.deck (0).getPosition().frame > before + 1000.0, "Ziehen nach links bewegt den Track nicht vorwaerts");
+
+    expect (cue->getToggleState(), "Belegter Hot Cue leuchtet nicht");
+    const juce::Point<float> p (5.0f, 5.0f);
+    cue->mouseDown (mouseAt (*cue, p, p, juce::ModifierKeys::rightButtonModifier));
+    cue->mouseUp (mouseAt (*cue, p, p, juce::ModifierKeys::rightButtonModifier));
+    main.updateDisplays();
+    expect (track->meta.hotCues[1].load() < 0.0 && ! cue->getToggleState(), "Rechtsklick loescht den Hot Cue nicht");
+    expect (track->meta.hotCues[0].load() >= 0.0, "Rechtsklick loescht den falschen Hot Cue");
+
+    range->triggerClick();
+    pumpMessages (50);
+    r.dispatchChanges();
+    expect (range->getButtonText() == "16%", "Pitch-Bereich schaltet nicht um");
+    r.get (deckId (0, "range")).set (1.0);
+
+    auto* model = table->getTableListBoxModel();
+    const int all = model->getNumRows();
+    expect (all >= 2, "Bibliothek zeigt die Tracks nicht");
+    search->setText (app.loader.getTrack (1)->title, juce::dontSendNotification);
+    search->onTextChange();
+    expect (model->getNumRows() == 1, "Suche findet nicht genau einen Track");
+    const auto idBefore = track->libraryId;
+    model->cellDoubleClicked (0, (int) MusicLibrary::Column::title, mouseAt (*table, p, p));
+    expect (app.loader.getTrack (0) == app.loader.getTrack (1) && app.loader.getTrack (0)->libraryId != idBefore, "Doppelklick laedt nicht auf das freie Deck");
+    model->cellClicked (0, (int) MusicLibrary::Column::favorite, mouseAt (*table, p, p));
+    expect (app.library.find (app.loader.getTrack (0)->libraryId)->favorite, "Stern setzt keinen Favoriten");
+    search->clear();
+    search->onTextChange();
+    expect (model->getNumRows() == all, "Leere Suche zeigt nicht alles");
+
+    juce::SparseSet<int> rows;
+    for (int i = 0; i < all; ++i)
+        if (model->getCellTooltip (i, (int) MusicLibrary::Column::title) == track->file.getFullPathName())
+            rows.addRange ({ i, i + 1 });
+    auto* deck = findChild<DeckPanel> (main, [] (auto& d) { return d.isVisible(); });
+    juce::DragAndDropTarget::SourceDetails drag (model->getDragSourceDescription (rows), table, {});
+    expect (deck->isInterestedInDragSource (drag), "Deck nimmt Zeilen nicht an");
+    deck->itemDropped (drag);
+    const auto end = juce::Time::getMillisecondCounter() + 15000;
+    while ((app.loader.isLoading (0) || app.loader.getTrack (0)->file != track->file) && juce::Time::getMillisecondCounter() < end)
+        pumpMessages (20);
+    expect (app.loader.getTrack (0)->file == track->file, "Ziehen aus der Bibliothek laedt nicht");
+    expect (app.loader.getTrack (0)->meta.hotCues[1].load() < 0.0 && app.loader.getTrack (0)->meta.hotCues[4].load() > 0.0, "Cues nach erneutem Laden falsch");
+}
+
+static bool savePng (juce::Component& c, const juce::File& file)
+{
+    const auto image = c.createComponentSnapshot (c.getLocalBounds());
+    file.deleteFile();
+    juce::FileOutputStream out (file);
+    return out.openedOk() && juce::PNGImageFormat().writeImageToStream (image, out);
+}
+
+/** Lernmodus über echte Klicks; der Controller selbst ist virtuell. */
+static void checkControllers (AppContext& app, MainComponent& main, const juce::File& dir, juce::StringArray& errors)
+{
+    const auto expect = [&errors] (bool ok, const char* what) { if (! ok) errors.add (juce::String ("Controller: ") + what); };
+    auto& r = app.registry;
+    const juce::String key ("Testgeraet");
+    app.controllers.addVirtualDevice (key, {});
+    auto* sync = findChild<BoundButton> (main, [] (auto& b) { return b.getButtonText() == "SYNC" && b.isVisible(); });
+    auto* slider = findChild<BoundSlider> (main);
+    auto* knob = slider != nullptr ? findChild<juce::Slider> (*slider) : nullptr;
+    auto* table = findChild<juce::TableListBox> (main);
+    if (sync == nullptr || knob == nullptr || table == nullptr)
+        return expect (false, "Bedienelemente nicht gefunden");
+
+    const juce::Point<float> p (4.0f, 4.0f);
+    const auto click = [p] (juce::Component& c) { c.mouseDown (mouseAt (c, p, p)); c.mouseUp (mouseAt (c, p, p)); };
+    const auto finish = [&] { juce::Thread::sleep (270); app.controllers.tick(); r.dispatchChanges(); };
+    r.get ("controller.learn").set (1.0);
+    r.dispatchChanges();
+    std::vector<double> before;
+    for (auto& c : r.all()) before.push_back (c->get());
+    click (*sync);
+    expect (app.controllers.getLearnTarget().endsWith (".sync"), "Klick waehlt die Taste nicht aus");
+    app.controllers.injectMidi (key, juce::MidiMessage::noteOn (1, 50, (juce::uint8) 127));
+    finish();
+    app.controllers.injectMidi (key, juce::MidiMessage::noteOff (1, 50));
+    click (*knob);
+    expect (app.controllers.getLearnTarget().isNotEmpty(), "Klick waehlt den Regler nicht aus");
+    if (! savePng (main, dir.getChildFile ("lernmodus.png")))
+        errors.add ("Screenshot des Lernmodus fehlgeschlagen");
+    for (int v = 40; v < 50; ++v)
+        app.controllers.injectMidi (key, juce::MidiMessage::controllerEvent (1, 7, v));
+    finish();
+    for (size_t i = 0; i < before.size(); ++i)
+        if (const auto& id = r.all()[i]->spec.id; ! juce::exactlyEqual (before[i], r.all()[i]->get()))
+            errors.add ("Controller: Anlernen veraendert " + id);
+    expect (app.controllers.getBindings (key).size() == 2, "Anlernen legt nicht zwei Zuordnungen an");
+    expect (main.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)) && ! r.get ("controller.learn").isOn(), "Esc beendet den Lernmodus nicht");
+    r.dispatchChanges();
+    expect (r.getLearnMode() == nullptr, "Lernmodus bleibt aktiv");
+
+    // Auswahl und Laden vom Controller aus
+    table->selectRow (0);
+    r.get ("library.scroll").set (r.get ("library.scroll").get() + 1.0);
+    r.dispatchChanges();
+    expect (table->getSelectedRow() == 1, "library.scroll bewegt die Auswahl nicht");
+    const auto wanted = table->getTableListBoxModel()->getCellTooltip (1, (int) MusicLibrary::Column::title);
+    const int d = app.loader.getTrack (0)->file.getFullPathName() == wanted ? 1 : 0;      // Deck mit dem anderen Track
+    r.get (deckId (d, "play")).set (0.0);
+    r.get (deckId (d, "load")).set (1.0);
+    r.dispatchChanges();
+    const auto end = juce::Time::getMillisecondCounter() + 15000;
+    while (app.loader.getTrack (d)->file.getFullPathName() != wanted && juce::Time::getMillisecondCounter() < end)
+        pumpMessages (20);
+    expect (app.loader.getTrack (d)->file.getFullPathName() == wanted, "deck.load laedt den ausgewaehlten Track nicht");
+
+    // Belegung fuer das Bild des Editors
+    const auto profile = ControllerProfile::builtIn()[0];
+    app.controllers.setBindings (key, bindingsFromVar (profile.bindings, r, nullptr));
+}
+
+/** Farbige Testbilder statt Videos: Die Dekodierung prüft DjingTests, hier geht es um Bedienung und Anzeige. */
+/** Bedient den Mapping-Editor mit der Maus und prüft das gerechnete Bild. */
+static void checkMapping (AppContext& app, const juce::File& dir, juce::StringArray& errors)
+{
+    const auto expect = [&errors] (bool ok, const char* what) { if (! ok) errors.add (juce::String ("Mapping: ") + what); };
+    const auto shoot = [&] (MappingEditor& e, const char* name)
+    {
+        pumpMessages (500);
+        checkTree (e, "Mapping-Editor", errors);
+        expect (savePng (e, dir.getChildFile (name)), "Screenshot");
+    };
+    auto& video = app.video;
+    const auto original = video.getMapping();
+    MappingEditor e (app.registry, video);
+    auto& c = e.canvas;
+    const auto drag = [&c] (MapPoint from, MapPoint to)
+    {
+        const auto a = c.toScreen (from), b = c.toScreen (to);
+        c.mouseDown (mouseAt (c, a, a));
+        c.mouseDrag (mouseAt (c, b, a));
+        c.mouseUp (mouseAt (c, b, a));
+    };
+    const auto screen = [&]() -> const MappingScreen& { return video.getMapping().screens[(size_t) e.getOutput()]; };
+    const auto near_ = [] (MapPoint a, MapPoint b) { return a.getDistanceFrom (b) < 0.004f; };
+    const auto corner = mapping::fittedSlice (16.0f / 9.0f, [&] { const auto s = video.getOutputSize (0); return (float) s.x / (float) s.y; }()).corners[0];
+    shoot (e, "mapping-ganzes-bild.png");
+
+    drag (corner, corner + MapPoint (0.12f, 0.17f));
+    expect (screen().slices.size() == 1 && near_ (screen().slices[0].corners[0], corner + MapPoint (0.12f, 0.17f)), "Ecke ziehen");
+    drag ({ 0.5f, 0.5f }, { 0.56f, 0.47f });
+    expect (near_ (screen().slices[0].corners[0], corner + MapPoint (0.18f, 0.14f)), "Fläche verschieben");
+    e.undo(); e.undo();
+    expect (screen().slices.empty(), "Rückgängig");
+    e.redo();
+    expect (screen().slices.size() == 1, "Wiederholen");
+
+    e.setTool (MappingEditor::Tool::warp);
+    const auto centre = Homography (screen().slices[0].corners).map ({ 1.0f / 3.0f, 1.0f / 3.0f });
+    drag (centre, centre + MapPoint (0.08f, 0.09f));
+    expect (screen().slices[0].grid.size() == 16 && near_ (Homography (screen().slices[0].corners).map (screen().slices[0].grid[5]), centre + MapPoint (0.08f, 0.09f)), "Kontrollpunkt ziehen");
+    shoot (e, "mapping-warping.png");
+
+    e.addSlice();
+    expect (screen().slices.size() == 2, "Fläche hinzufügen");
+    e.setTool (MappingEditor::Tool::crop);
+    drag ({ 1.0f, 1.0f }, { 0.45f, 0.62f });
+    expect (near_ (screen().slices[1].crop.getBottomRight(), { 0.45f, 0.62f }) && screen().slices[0].crop.getWidth() > 0.99f, "Ausschnitt ziehen");
+    shoot (e, "mapping-ausschnitt.png");
+
+    e.setTool (MappingEditor::Tool::corners);
+    e.addMask();
+    drag ({ 0.3f, 0.3f }, { 0.12f, 0.22f });
+    expect (screen().masks.size() == 1 && near_ (screen().masks[0].points[0], { 0.12f, 0.22f }), "Maskenpunkt ziehen");
+    const auto edge = c.toScreen ({ 0.7f, 0.42f });
+    c.mouseDoubleClick (mouseAt (c, edge, edge));
+    expect (screen().masks[0].points.size() == 5, "Maskenpunkt setzen");
+    shoot (e, "mapping-maske.png");
+
+    video.savePreset ("Probe");
+    const auto saved = video.getMapping();
+    expect (! video.isPresetModified(), "Preset gespeichert");
+    e.keyPressed (juce::KeyPress (juce::KeyPress::deleteKey));
+    expect (screen().masks[0].points.size() == 4, "Maskenpunkt entfernen");
+    e.keyPressed (juce::KeyPress (juce::KeyPress::deleteKey));
+    expect (screen().masks.empty() && video.isPresetModified(), "Maske entfernen");
+    video.loadPreset ("Probe");
+    expect (video.getMapping() == saved, "Preset laden");
+    app.registry.get ("video.testpattern").set (2.0);
+    shoot (e, "mapping-testbild.png");
+    app.registry.get ("video.testpattern").set (0.0);
+    video.deletePreset ("Probe");
+    video.setMapping (original);
+}
+
+static void checkVideo (AppContext& app, MainComponent& main, const juce::File& dir, juce::StringArray& errors)
+{
+    const auto expect = [&errors] (bool ok, const char* what) { if (! ok) errors.add (juce::String ("Video: ") + what); };
+    auto& r = app.registry;
+    const auto pictures = dir.getChildFile ("bilder");
+    pictures.createDirectory();
+    juce::Array<juce::File> files;
+    for (int i = 0; i < 6; ++i)
+    {
+        juce::Image image (juce::SoftwareImageType().create (juce::Image::RGB, 640, 360, false));
+        juce::Graphics g (image);
+        g.setGradientFill ({ juce::Colour::fromHSV ((float) i / 6.0f, 0.9f, 0.9f, 1.0f), 0.0f, 0.0f, juce::Colour::fromHSV ((float) i / 6.0f + 0.15f, 0.9f, 0.25f, 1.0f), 640.0f, 360.0f, false });
+        g.fillAll();
+        g.setColour (juce::Colours::white);
+        g.setFont (juce::Font (juce::FontOptions (150.0f)));
+        g.drawText (juce::String (i + 1), image.getBounds(), juce::Justification::centred);
+        files.add (pictures.getChildFile ("Clip " + juce::String (i + 1) + ".png"));
+        files.getLast().deleteFile();
+        juce::FileOutputStream out (files.getLast());
+        juce::PNGImageFormat().writeImageToStream (image, out);
+    }
+    for (auto* id : { "ui.fourdecks", "ui.show.library", "ui.show.video", "ui.show.mixer" }) r.get (id).set (1.0);
+    r.get ("ui.show.effects").set (0.0);
+    r.dispatchChanges();
+    main.setSize (1920, 1080);
+    auto* panel = findChild<VideoPanel> (main);
+    if (panel == nullptr) return expect (false, "Panel fehlt");
+    panel->alwaysActive = true;
+    pumpMessages (300);
+
+    const auto at = [&] (VideoPanel::Cell c) { return panel->cellBounds (c).getCentre(); };
+    const auto drop = [&] (VideoPanel::Cell c, juce::Array<juce::File> list)
+    {
+        juce::StringArray paths;
+        for (auto& f : list) paths.add (f.getFullPathName());
+        panel->filesDropped (paths, at (c).x, at (c).y);
+    };
+    drop ({ 1, 0 }, { files[0], files[1], files[2] });
+    drop ({ 2, 1 }, { files[3] });
+    drop ({ 0, numDecks }, { files[4] });
+    drop ({ 0, 0 }, { files[5] });
+    expect (app.video.getClip (0, 2).file == files[2] && app.video.getClip (1, 1).file == files[3], "Ablegen auf Zellen");
+    expect (app.video.getFallback() == files[4] && app.video.getDeckState (0).videos.size() == 1, "Ablegen auf Songzeile");
+    juce::DragAndDropTarget::SourceDetails drag ("clip:0:2", panel, at ({ 3, 5 }));
+    expect (panel->isInterestedInDragSource (drag), "Zelle nimmt Clip nicht an");
+    panel->itemDropped (drag);
+    expect (app.video.getClip (2, 5).file == files[2] && app.video.getClip (0, 2).isEmpty(), "Clip verschieben");
+
+    r.get ("video.layer.2.scale").set (-0.5);
+    r.get ("video.layer.2.x").set (0.5);
+    for (const auto c : { VideoPanel::Cell { 1, 1 }, { 2, 1 } })
+    {
+        const auto p = at (c).toFloat();
+        panel->mouseDown (mouseAt (*panel, p, p));
+        panel->mouseUp (mouseAt (*panel, p, p));
+    }
+    bool started = false;
+    for (int i = 0; i < 150 && ! started; ++i)
+    {
+        pumpMessages (20);
+        const auto s = app.video.getEngine().getStatus();
+        started = s.active[0] == 1 && s.active[1] == 1 && s.live.isValid();
+    }
+    expect (started, "Klick startet die Clips nicht");
+    for (auto& f : files) app.video.getThumbnail (f);
+    pumpMessages (800);
+    panel->update();
+    if (! savePng (main, dir.getChildFile ("video.png"))) expect (false, "Screenshot");
+    r.get ("video.layer.2.scale").set (0.0);
+    r.get ("video.layer.2.x").set (0.0);
+
+    for (int level = 0; level < 2; ++level)
+    {
+        LayerInspector inspector (r, level);
+        checkTree (inspector, "Layer-Einstellungen", errors);
+        savePng (inspector, dir.getChildFile (level == 0 ? "video-song.png" : "video-layer.png"));
+    }
+    ClipEditor clip (app.video, 0, 1);
+    savePng (clip, dir.getChildFile ("video-clip.png"));
+    checkMapping (app, dir, errors);
+    const auto id = app.loader.getTrack (0)->libraryId;
+    app.library.setVideos (id, std::vector<SongVideo> { SongVideo { files[0], 12.5 }, SongVideo { files[1] } });
+    SongVideoEditor editor (app.audio, id);
+    savePng (editor, dir.getChildFile ("video-zuordnung.png"));
+}
+
+int runUiSelfTest (AppContext& app, const juce::File& dir)
+{
+    // Laufzeitfehler sollen den Test abbrechen, nicht auf einen Dialog warten.
+    _set_error_mode (_OUT_TO_STDERR);
+    _set_abort_behavior (0, _WRITE_ABORT_MSG);
+   #if JUCE_DEBUG
+    _CrtSetReportHook2 (_CRT_RPTHOOK_INSTALL, [] (int kind, char* text, int*) -> int
+    {
+        if (kind == _CRT_WARN) return FALSE;
+        std::fputs (text, stderr);
+        std::_Exit (3);
+    });
+   #endif
+
+    juce::StringArray errors;
+    dir.createDirectory();
+    auto& r = app.registry;
+    int checked = 0;
+
+    {
+        loadTestTracks (app, dir, errors);
+        MainComponent main (r, app.settings, app.audio);
+        static const char* const flags[] { "ui.fourdecks", "ui.show.mixer", "ui.show.effects", "ui.show.library", "ui.show.video" };
+        const juce::Point<int> sizes[] { { minWindowWidth, minWindowHeight }, { 1366, 768 }, { 1920, 1080 }, { 3840, 2160 } };
+
+        for (auto size : sizes)
+            for (int bits = 0; bits < 32; ++bits)
+            {
+                for (int i = 0; i < 5; ++i)
+                    r.get (flags[i]).set ((bits >> i) & 1);
+                r.dispatchChanges();
+                main.setSize (size.x, size.y);
+
+                main.updateDisplays();
+                const auto context = juce::String (size.x) + "x" + juce::String (size.y) + "-" + juce::String (bits);
+                checkTree (main, context, errors);
+                ++checked;
+                if (bits == 14 || bits == 31)
+                    if (! savePng (main, dir.getChildFile ("ui-" + juce::String (size.x) + (bits == 31 ? "-alles.png" : "-standard.png"))))
+                        errors.add (context + ": Screenshot fehlgeschlagen");
+            }
+
+        // Tastenkürzel über den echten Eingabeweg
+        const bool before = r.get ("ui.show.mixer").isOn();
+        if (! main.keyPressed (juce::KeyPress ('2', juce::ModifierKeys::ctrlModifier, 0)) || r.get ("ui.show.mixer").isOn() == before)
+            errors.add ("Strg+2 schaltet den Mixer nicht um");
+
+        r.get ("ui.show.library").set (1.0);
+        r.dispatchChanges();
+        checkInteraction (app, main, errors);
+
+        checkControllers (app, main, dir, errors);
+
+        checkVideo (app, main, dir, errors);
+
+        GridEditor grid (app.audio, 0);
+        if (! savePng (grid, dir.getChildFile ("grid.png")))
+            errors.add ("Screenshot des Grid-Editors fehlgeschlagen");
+    }
+
+    SettingsView view (r, app.audio, app.settings.getFile());
+    if (! savePng (view, dir.getChildFile ("einstellungen.png")))
+        errors.add ("Screenshot der Einstellungen fehlgeschlagen");
+    view.showTab (1);
+    auto external = app.devices.getConfig();
+    external.routing.external = true;
+    app.devices.apply (external);
+    pumpMessages (50);
+    checkTree (view, "Audio-Seite extern", errors);
+    if (! savePng (view, dir.getChildFile ("einstellungen-audio-extern.png")))
+        errors.add ("Screenshot der Einstellungen fehlgeschlagen");
+    external.routing.external = false;
+    app.devices.apply (external);
+    pumpMessages (50);
+    checkTree (view, "Audio-Seite", errors);
+    if (! savePng (view, dir.getChildFile ("einstellungen-audio.png")))
+        errors.add ("Screenshot der Einstellungen fehlgeschlagen");
+
+    view.showTab (2);
+    if (app.library.addFolder (dir).failed())
+        errors.add ("Musikordner laesst sich nicht hinzufuegen");
+    for (const auto end = juce::Time::getMillisecondCounter() + 20000; app.library.isChecking() && juce::Time::getMillisecondCounter() < end;)
+        pumpMessages (20);
+    pumpMessages (50);
+    if (app.library.getFolders().empty() || app.library.getFolders()[0].tracks != AudioEngine::numDecks || app.library.size() != AudioEngine::numDecks)
+        errors.add ("Musikordner: Tracks falsch gezaehlt");
+    checkTree (view, "Bibliothek-Seite", errors);
+    if (! savePng (view, dir.getChildFile ("einstellungen-bibliothek.png")))
+        errors.add ("Screenshot der Einstellungen fehlgeschlagen");
+
+    view.showTab (3);
+    if (! savePng (view, dir.getChildFile ("einstellungen-titelanzeige.png")))
+        errors.add ("Screenshot der Einstellungen fehlgeschlagen");
+
+    view.showTab (4);
+    pumpMessages (50);
+    checkTree (view, "Video-Seite", errors);
+    if (! savePng (view, dir.getChildFile ("einstellungen-video.png")))
+        errors.add ("Screenshot der Einstellungen fehlgeschlagen");
+
+    view.showTab (5);
+    if (auto* list = findChild<juce::TableListBox> (view, [] (auto& t) { return t.getHeader().getNumColumns (false) == 3; }))
+        list->selectRow (2);
+    else
+        errors.add ("Controller-Seite ohne Zuordnungstabelle");
+    checkTree (view, "Controller-Seite", errors);
+    if (! savePng (view, dir.getChildFile ("einstellungen-controller.png")))
+        errors.add ("Screenshot der Einstellungen fehlgeschlagen");
+
+    dir.getChildFile ("report.txt").replaceWithText (juce::String (checked) + " Ansichten geprueft, " + juce::String (errors.size())
+                                                     + " Fehler\n" + errors.joinIntoString ("\n"));
+    return errors.size();
+}
+}

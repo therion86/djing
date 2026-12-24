@@ -1,0 +1,8 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    { "name": "Djing debuggen (benoetigt Erweiterung C/C++)", "type": "cppvsdbg", "request": "launch",
+      "program": "${workspaceFolder}/build/debug/Djing_artefacts/Debug/Djing.exe",
+      "cwd": "${workspaceFolder}", "preLaunchTask": "Djing: Debug bauen" }
+  ]
+}

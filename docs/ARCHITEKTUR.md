@@ -1,0 +1,130 @@
+# Architektur
+
+## Technologieentscheidungen
+
+| Thema | Wahl | Grund |
+|---|---|---|
+| Sprache | C++20, MSVC 14.42 | Vorhanden; kein Garbage Collector, daher planbarer Audio-Thread. C# (.NET 8) wäre ebenfalls verfügbar gewesen. |
+| Framework | JUCE 9.0.7, fester Commit | ASIO, WASAPI, MIDI, Audio-Decoder und UI aus einer Quelle; ASIO-Header liegen bei |
+| Build | CMake + Ninja aus den vorhandenen Build Tools | keine Installation nötig |
+| Einstellungen | JSON, atomar ersetzt, mit `.bak` | lesbar, übersteht Abstürze |
+| Bibliothek | SQLite aus Windows (`winsqlite3`), WAL | lokale Datenbank ohne Server und ohne weitere Abhängigkeit |
+| Tags und Cover | Windows-Eigenschaftensystem, nur lesend | alle Formate ohne eigene Parser |
+| Key Lock | Signalsmith Stretch 1.4.0 (MIT) | gute Qualität, kostenlos, nur Header |
+| Video | Media Foundation + Direct3D 11 | Hardware-Dekodierung ohne Zusatzbibliothek; eigene Shader (HLSL), von Windows übersetzt |
+| HID (geplant) | Windows-HID-API | dokumentiert, im SDK enthalten |
+
+## Zentrales Prinzip: ControlRegistry
+
+Jedes Bedienelement hat eine stabile ID (`deck.1.play`, `mixer.crossfader`). Oberfläche, MIDI/HID und Engines
+sprechen nur über die Registry miteinander. MIDI Learn muss später nur eine ID einem Signal zuordnen.
+
+- `get()`/`set()` sind lock-frei und aus dem Audio-Thread erlaubt.
+- Listener laufen nur auf dem UI-Thread (`dispatchChanges()`, einmal pro Bildaufbau).
+- `markImplemented()` ruft nur das Modul auf, das die Funktion ausführt. Alles andere bleibt in der UI deaktiviert.
+- Taster haben zusätzlich einen Zähler (`pressCount()`). So geht kein Druck verloren, der kürzer als ein Audioblock ist.
+
+## Audio-Engine
+
+- **Tracks** werden vollständig dekodiert und in festen Blöcken gehalten. Der Lade-Thread hängt an, der Audio-Thread liest
+  sperrfrei bis `framesReady()`. Deshalb ist ein Track nach der ersten dekodierten Sekunde spielbar.
+- **Besitzübergabe:** Neue Tracks gehen per atomarem Zeiger an den Audio-Thread, alte kommen genauso zurück und werden im
+  UI-Thread freigegeben.
+- **Dekoder:** MP3/AAC/M4A/WMA über Media Foundation, da JUCE kein AAC liest und MP3-Längen teils schätzt. Rest über JUCE.
+- **Signalweg:** Deck → Gain → EQ (Linkwitz-Riley, 250/2500 Hz) → Filter → Fader → Crossfader → Master → Limiter.
+  Vorgehört wird vor dem Fader. Das Cue-Signal wird wie der Limiter verzögert, damit beide synchron bleiben.
+- **Geräte:** Djing wechselt nie selbst das Gerät. Ausfälle erkennt es daran, dass keine Callbacks mehr kommen.
+  Danach stehen die Decks auf Stopp, damit beim Wiederverbinden nichts unerwartet losspielt.
+
+## Beat-Sync und Bibliothek
+
+- **Ablauf je Block:** Alle Decks werten ihre Bedienung aus, dann wird der Tempo-Master bestimmt, dann gleichen sich synchronisierte
+  Decks ab, dann wird gerechnet. So beziehen sich alle auf denselben Zeitpunkt.
+- **Veränderliche Track-Daten** (Grid, Cues, Tonart) sind einzelne Atomics mit Revisionszähler. Der Loader speichert bei jeder neuen
+  Revision im UI-Thread; der Audio-Thread berührt die Datenbank nie.
+- **Verschobene Dateien** erkennt ein Fingerabdruck aus Dateigröße und 64 KB aus der Mitte. Cues und Grid bleiben erhalten.
+- **Analyse** läuft mit niedriger Priorität, eine Datei nach der anderen. Handkorrekturen überschreibt sie nie.
+- **Beschädigte Datenbank:** Die Datei wird umbenannt aufgehoben, danach gilt die letzte Tagessicherung.
+
+## Titelanzeige
+
+Ein eigener Thread besitzt Fenster, Direct3D-Gerät und Video (Media Foundation Media Engine, Hardware-Dekodierung, stumm erzwungen).
+Die Oberfläche übergibt nur Kopien von Text und Aussehen. Audio- und UI-Thread warten nie auf das Bild. Fehlt der gewählte Monitor,
+wartet die Anzeige, statt den Arbeitsbildschirm zu verdecken.
+
+## Video-Engine
+
+`VideoManager` (Message-Thread) sammelt Clips, Zuordnungen und Einstellungen und übergibt der `VideoEngine` jeweils eine unveränderliche `VideoScene`.
+Die Engine rechnet auf einem eigenen Thread mit eigenem Direct3D-Gerät und liest Decks und Controls nur mit. Der Audio-Thread kennt sie nicht und wartet nie auf sie.
+Ist weder die Ausgabe an noch die Video-Sektion sichtbar, gibt sie das Grafikgerät ganz frei.
+
+- **Zeit statt Wiedergabe:** `ClipPlayer` spielt nicht ab, sondern liefert das Bild zu einer verlangten Zeit. Die Zeit kommt aus der Deckposition, abzüglich Audio-Latenz.
+  Pitch, Scratchen, Loops und Sprünge brauchen dadurch keinen eigenen Code. Die Media Engine von Windows kann das nicht bildgenau, deshalb der Source Reader.
+- **Ein Dekoder-Thread je Video** (unter normaler Priorität) hält acht Bilder voraus auf der Grafikkarte. Fehlt eines, bleibt das letzte stehen; der Render-Thread wartet nie.
+- **Loops:** Bei aktivem Loop wartet ein zweiter Dekoder am Loop-Anfang, der Rücksprung ist nur ein Tausch. Vor einem automatischen Videowechsel öffnet das nächste Video vier Beats früher.
+- **Compositor:** Je Ebene ein Durchlauf eines Shaders, der Übergang, Lage, Effekt, Farbe, Maske und Mischmodus zusammen rechnet.
+- **Beat-Uhr** für Clips und Effekte: läuft gleichmäßig und rastet auf das Master-Deck ein.
+- **Zuordnung** (`track_videos`): kein Eintrag = automatische Suche, leerer Pfad = bewusst kein Video. Automatische Funde werden nicht gespeichert, damit neue Dateien sofort gelten.
+
+## Projektionsmapping
+
+Ein `Mapping` ist ein reiner Datensatz (Ausgänge, Flächen, Masken), der mit der `VideoScene` übergeben und als JSON gespeichert wird. Presets sind Kopien davon.
+
+- **Koordinaten** sind Anteile von Bild und Ausgang; ein Mapping übersteht daher eine andere Auflösung.
+- **Fläche:** Gitterverformung (Catmull-Rom oder gerade) innerhalb der Fläche, danach Homographie auf die vier Ecken. Beides rechnet die CPU nur bei Änderungen in ein Netz aus 32 × 32 Feldern; die Grafikkarte interpoliert perspektivisch richtig (w-Koordinate).
+- **Masken** werden bei Änderungen in halber Auflösung in eine Textur gezeichnet und weichgezeichnet.
+- **Weiche Kanten** sind im Licht gerechnet: Zwei gespiegelte Rampen ergeben nach dem Gamma des Projektors zusammen 1.
+- **Mehrere Ausgänge** teilen sich Thread und Grafikgerät. Nur der schnellste Bildschirm wartet auf den Bildwechsel, die anderen erhalten das neueste Bild ohne Warten.
+- **Bildmodus:** Djing stellt Bildschirme nur vorübergehend um (`CDS_FULLSCREEN`); auch nach einem Absturz gilt wieder die Windows-Einstellung. Der Hauptbildschirm ist ausgenommen.
+- **Editor:** Der Hintergrund ist das vom selben Renderer gerechnete Bild des Ausgangs, nur kleiner.
+
+## Threads (Ziel)
+
+| Thread | Darf | Darf nicht |
+|---|---|---|
+| Audio (Treiber-Callback) | vorbereitete Puffer mischen, Atomics lesen | Speicher anfordern, sperren, Dateien lesen, Video |
+| Laden/Analyse | dekodieren, BPM, Wellenformen, Datenbank | Audio-Thread blockieren |
+| Video/Render | Audio-Position lesen und folgen, Fenster der Ausgabe | Audio bremsen |
+| UI | Registry bedienen | lange Arbeit |
+
+Controller-Eingaben laufen direkt vom Geräte-Thread in die atomaren Werte der ControlRegistry und warten nicht auf die Oberfläche.
+LEDs und Motorfader führt der UI-Thread mit 30 Hz nach und sendet nur Änderungen.
+
+HID statt MIDI beim Kontrol Z1: So sind 12-Bit-Regler und LEDs ohne Umschalten des Geräts oder Traktor nutzbar. Das Gerät wird geteilt geöffnet.
+Beim Verbinden gelten die physischen Reglerstellungen sofort, danach verhindert Soft Takeover Sprünge.
+
+Abgleich der Musikordner: Windows liefert Größe und Datum bereits mit der Verzeichnisliste (`FindFirstFileEx`, große Blöcke). Djing vergleicht sie mit
+der Datenbank und öffnet nur Dateien, die neu sind oder abweichen. Ordner werden parallel gelesen, Tags mit vier Threads, die Analyse mit bis zu vier
+Hintergrund-Threads. Verschobene Dateien erkennt ein Fingerabdruck aus Größe und 64 KB Inhalt. Das USN-Journal wäre noch schneller, braucht aber Administratorrechte.
+
+## Stabilität
+
+- **SessionGuard** schreibt alle zwei Sekunden `sitzung.json` (Decks, Positionen) und löscht sie beim sauberen Beenden. Liegt sie beim Start noch da, werden die Tracks pausiert geladen. Bei einem Absturz entsteht ein Minidump, die letzten fünf bleiben.
+- **StressTest** bedient das echte Programm über dieselbe ControlRegistry wie Oberfläche und Controller und vergleicht den Verbrauch des ersten mit dem des letzten Drittels.
+- **Unlesbare Dateien:** Media Foundation verliert je Fehlversuch zwei Handles. `MediaFoundationScope` merkt sich solche Dateien bis zu einer Änderung.
+- **Zeitstempel:** Windows ignoriert den Startversatz in MP4 (Edit List). `ClipPlayer` rechnet ab dem ersten Bild. Bei MKV/WebM meldet Windows die halbe Bildrate, deshalb ist die Bildratenwandlung abgeschaltet (`MF_XVP_DISABLE_FRC`).
+- **Shader** übersetzt der Render-Thread beim Start (`VideoCompositor::warmUp`), nicht beim ersten Bild.
+- `--crash-test` löst zur Prüfung einen Absturz aus, nur zusammen mit `--data-dir`.
+
+## Module
+
+| Ordner / Modul | Aufgabe | Stand |
+|---|---|---|
+| `src/core` | ControlRegistry, Control-Katalog | vorhanden |
+| `src/settings` SettingsManager | Persistenz | vorhanden |
+| `src/diagnostics` PerformanceMonitor, GpuMonitor | CPU, Speicher, Grafikkarte | vorhanden |
+| `src/ui` UserInterface | Fenster, Panels, Layout, Theme | vorhanden |
+| `src/app` | Start, Dienste, Selbsttest | vorhanden |
+| `src/audio` AudioDevices | AudioDeviceManager: Geräte, Format, Ausgangspaare | vorhanden |
+| `src/audio` AudioEngine, DeckEngine, MixerEngine | Echtzeit-Wiedergabe und Mischung | vier Decks |
+| `src/audio` TrackLoader, AudioDecoder, WaveformEngine | Dekodierung und Analyse im Hintergrund | vorhanden |
+| `src/audio` TrackAnalyzer, KeyLock, EffectsEngine | Tempo, Grid, Tonart; Tonhöhe halten; acht Effekte | vorhanden |
+| `src/library` DatabaseManager, MetadataReader, FolderScanner, MusicLibrary | Datenbank, Tags, Ordnerabgleich, Bibliothek | vorhanden |
+| `src/controllers` ControllerManager, HidDevice | Gerätesuche, Verbindung, LEDs, Anlernen, Mapping-Dateien | vorhanden |
+| `src/controllers` Mapping, ControllerProfile | Signale in Bedienwerte übersetzen; Geräteprofile (JSON) | vorhanden |
+| `src/video` OutputRenderer, OutputWindow, NowPlaying | Titelanzeige auf zweitem Bildschirm | vorhanden |
+| `src/video` ClipPlayer, VideoCompositor, VideoSync, VideoEngine, VideoManager | Dekoder, Bildmischung, Zeitrechnung, Render-Thread, Verwaltung | vorhanden |
+| `src/video` ProjectionMapping, MappingRenderer | Flächen, Masken und Ausgänge als Daten; Zeichnen auf der Grafikkarte | vorhanden |
+| `src/ui` MappingEditor | Bearbeiten mit der Maus | vorhanden |
+
+Künftige Module werden erst mit ihrer Implementierung angelegt; es gibt keine leeren Platzhalterklassen.

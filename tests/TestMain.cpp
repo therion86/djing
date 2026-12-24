@@ -1,0 +1,54 @@
+#include <juce_events/juce_events.h>
+#include "DeviceTest.h"
+#include "audio/AudioDecoder.h"
+#include <iostream>
+
+bool writeNumberedVideo (const juce::File&, int frames, unsigned w, unsigned h, unsigned fps, unsigned rotation);
+
+int runVideoLoadTool (const juce::StringArray&);
+int runLeakTool (const juce::File&);
+int runFormatTool (const juce::File&);
+
+struct ConsoleRunner : juce::UnitTestRunner
+{
+    void logMessage (const juce::String& m) override { std::cout << m << std::endl; }
+};
+
+int main (int argc, char* argv[])
+{
+    juce::ScopedJuceInitialiser_GUI init;
+    if (argc > 2 && juce::String (argv[1]) == "--analyze")
+        return runAnalyzeTool (juce::StringArray (argv + 2, argc - 2));
+    if (const juce::StringArray args (argv + 1, argc - 1); args.contains ("--list-devices") || args.contains ("--device-test"))
+        return runDeviceTool (args);
+
+    if (argc == 7 && juce::String (argv[1]) == "--write-video")      // <Datei> <Breite> <Hoehe> <Bilder/s> <Sekunden>
+    {
+        const dj::MediaFoundationScope mf;
+        const auto n = [argv] (int i) { return (unsigned) juce::String (argv[i]).getIntValue(); };
+        return writeNumberedVideo (juce::File (juce::String::fromUTF8 (argv[2])), (int) (n (5) * n (6)), n (3), n (4), n (5), 0) ? 0 : 1;
+    }
+    if (argc == 6 && juce::String (argv[1]) == "--video-load")
+        return runVideoLoadTool (juce::StringArray (argv + 1, argc - 1));
+    if (argc == 3 && juce::String (argv[1]) == "--video-formats")   // <Ordner mit umgewandelten Testvideos>
+        return runFormatTool (juce::File (juce::String::fromUTF8 (argv[2])));
+    if (argc == 3 && juce::String (argv[1]) == "--leaks")            // <Ordner mit musik und videos>
+        return runLeakTool (juce::File (juce::String::fromUTF8 (argv[2])));
+    if (argc == 3 && juce::String (argv[1]) == "--library")
+        return runLibraryTool (juce::String::fromUTF8 (argv[2]));
+    if (const juce::StringArray args (argv + 1, argc - 1); args.contains ("--controllers"))
+        return runControllerTool (args);
+
+    ConsoleRunner runner;
+    runner.setAssertOnFailure (false);
+    runner.runAllTests();
+
+    int passes = 0, failures = 0;
+    for (int i = 0; i < runner.getNumResults(); ++i)
+    {
+        passes += runner.getResult (i)->passes;
+        failures += runner.getResult (i)->failures;
+    }
+    std::cout << passes << " Pruefungen bestanden, " << failures << " fehlgeschlagen" << std::endl;
+    return failures == 0 && passes > 0 ? 0 : 1;
+}
