@@ -1,6 +1,6 @@
 # Übergabe
 
-Stand: 24.12.2026, Version 1.4.0.
+Stand: 24.12.2026, Version 1.4.1.
 
 ## Startprompt für einen neuen Chat
 
@@ -9,7 +9,7 @@ Stand: 24.12.2026, Version 1.4.0.
 ## Stand
 
 - Phasen 1 bis 12 sind umgesetzt. Einzelheiten und offene Hardwareproben stehen in `STATUS.md`.
-- Release-Build: auf dem zweiten PC (RTX 3050 Laptop und Intel Iris Xe) bestehen alle Tests, solange der Prozessor vollen Takt hat. Einer schwankt, auch ohne Phase 9, und scheiterte in drei der ersten vier vollen Läufe: *Titelanzeige: "zu wenige Bilder"*. In diesen Läufen lagen mit Zurücklesen des Bildes rund 200 ms zwischen zwei Bildern, ohne Zurücklesen lief das Video mit etwa 30 Bildern/s. Am selben Tag scheiterten in acht Läufen zeitkritische Videotests (Titelanzeige, *ClipPlayer: Laufende Wiedergabe in Schleife*, Video-Engine), während der Prozessor gedrosselt lief (Audio-Rechenzeit doppelt so hoch wie sonst). Dazwischen, bei vollem Takt, bestanden der Stand vor Phase 10 und der neue Stand je zweimal mit gleichen Messwerten. Wahrscheinliche Ursache ist die Drosselung des PCs. Der alte Stand wurde unter Drosselung nicht gemessen. Erste Prüfung: Netzteil, Energiemodus, Lüfter. Das Paket für 1.4.0 ist gebaut, der Oberflächentest damit besteht. Releases laufen über `scripts\release.ps1` und GitHub Actions (siehe README), dort noch nicht erprobt.
+- Release-Build: auf dem zweiten PC (RTX 3050 Laptop und Intel Iris Xe) bestehen alle Tests, solange der Prozessor vollen Takt hat. Einer schwankt, auch ohne Phase 9, und scheiterte in drei der ersten vier vollen Läufe: *Titelanzeige: "zu wenige Bilder"*. In diesen Läufen lagen mit Zurücklesen des Bildes rund 200 ms zwischen zwei Bildern, ohne Zurücklesen lief das Video mit etwa 30 Bildern/s. Am selben Tag scheiterten in acht Läufen zeitkritische Videotests (Titelanzeige, *ClipPlayer: Laufende Wiedergabe in Schleife*, Video-Engine), während der Prozessor gedrosselt lief (Audio-Rechenzeit doppelt so hoch wie sonst). Dazwischen, bei vollem Takt, bestanden der Stand vor Phase 10 und der neue Stand je zweimal mit gleichen Messwerten. Wahrscheinliche Ursache ist die Drosselung des PCs. Der alte Stand wurde unter Drosselung nicht gemessen. Erste Prüfung: Netzteil, Energiemodus, Lüfter. Das Paket für 1.4.1 ist gebaut, der Oberflächentest damit besteht. Releases laufen über `scripts\release.ps1` und GitHub Actions (siehe README), dort noch nicht erprobt.
 - **Noch offen aus Phase 8, nur direkt am Haupt-PC ohne Remotedesktop:**
   - 60-Minuten-Belastungsprobe des Pakets wiederholen. Beim ersten Versuch war eine Remotedesktop-Verbindung aktiv, sie verändert Monitore und Ton und bremst das Bild (Pausen bis 15 s). Bis Minute 11 kein Absturz, kein gemeldeter Aussetzer; als Nachweis zählt das nicht. Das Ergebnis gehört in `STATUS.md`, Abschnitt *Belastungstest*.
   - Debug-Tests wiederholen (`scripts\build.ps1 -Config Debug -Test`). Zuletzt scheiterte ein Test mit „zu wenige Bilder“ (Bildrate der Video-Engine), während Belastungsprobe und Remotedesktop liefen. Ob das die Ursache war, ist nicht bestätigt.

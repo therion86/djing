@@ -54,6 +54,13 @@ struct LibraryTests : juce::UnitTest
         const auto originalTime = music.getChildFile ("a.ogg").getLastModificationTime();
         std::int64_t hit = 0, anna = 0, playlist = 0;
 
+        beginTest ("OGG-Tags mit Umlauten ohne Hilfe von Windows");
+        {
+            juce::String error;
+            const auto decoder = AudioDecoder::open (music.getChildFile ("a.ogg"), error);
+            expect (decoder != nullptr && decoder->tag ("title") == juce::String::fromUTF8 ("Größter Hit"), decoder != nullptr ? decoder->tag ("title") : error);
+        }
+
         beginTest ("Import, Tags, Analyse");
         {
             MusicLibrary lib (db);

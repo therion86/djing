@@ -60,12 +60,25 @@ public:
     double sampleRate() const override            { return reader->sampleRate; }
     std::int64_t estimatedFrames() const override { return reader->lengthInSamples; }
 
+    /** JUCE liest Vorbis-Kommentare Byte für Byte; sie sind aber UTF-8. */
+    static juce::String repaired (const juce::String& s)
+    {
+        std::string bytes;
+        for (auto p = s.getCharPointer(); ! p.isEmpty();)
+        {
+            const auto c = p.getAndAdvance();
+            if (c > 0xff) return s;             // war schon richtig
+            bytes.push_back ((char) (unsigned char) c);
+        }
+        return juce::CharPointer_UTF8::isValidString (bytes.data(), (int) bytes.size()) ? juce::String::fromUTF8 (bytes.data(), (int) bytes.size()) : s;
+    }
+
     juce::String tag (const juce::String& name) const override
     {
         // OGG: "id3title"; FLAC und andere: "TITLE" bzw. "title"
         for (const auto& key : reader->metadataValues.getAllKeys())
             if (key.equalsIgnoreCase (name) || key.equalsIgnoreCase ("id3" + name))
-                return reader->metadataValues[key].trim();
+                return repaired (reader->metadataValues[key]).trim();
         return {};
     }
 

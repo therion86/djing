@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Djing VERSION 1.4.0 LANGUAGES C CXX)
+project(Djing VERSION 1.4.1 LANGUAGES C CXX)
 
 # Djing wird nie ins System installiert; auch "install" bliebe im Projekt.
 set(CMAKE_INSTALL_PREFIX "${CMAKE_BINARY_DIR}/install" CACHE PATH "" FORCE)
