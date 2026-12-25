@@ -120,12 +120,12 @@ PhaserPage::PhaserPage (ControlRegistry& r, LightManager& m)
       bpm (r, "light.bpm", {}, colours::accent, BoundSlider::Style::horizontal), soundGain (r, "light.sound.gain", {}, colours::accent, BoundSlider::Style::horizontal), soundFall (r, "light.sound.fall", {}, colours::accent, BoundSlider::Style::horizontal), speed (r, "light.speed", { T8 ("Tempo × ¼"), T8 ("Tempo × ½"), T8 ("Tempo × 1"), T8 ("Tempo × 2"), T8 ("Tempo × 4") }),
       preview (std::make_unique<Preview> (m))
 {
-    setName ("Phaser");
+    setName ("Effekte");
     list.setRowHeight (22);
     prepare (name, "Name", 40);
     for (size_t i = 0; i < lengths.size(); ++i) beats.addItem (juce::String (lengths[i]).replaceCharacter ('.', ',') + (lengths[i] <= 1.0 ? " Schlag" : T8 (" Schläge")), (int) i + 1);
     drive.addItemList ({ "Takt (BPM)", "Bass", "Mitten", T8 ("Höhen"), "Gesamter Sound" }, 1);
-    drive.setTooltip (T8 ("Was den Phaser bewegt. Bei Sound ist leise der erste und laut der letzte Schritt."));
+    drive.setTooltip (T8 ("Was den Effekt bewegt. Bei Sound ist leise der erste und laut der letzte Schritt."));
     direction.addItemList ({ T8 ("vorwärts"), T8 ("rückwärts"), "hin und her", T8 ("zufällig") }, 1);
     curve.addItemList ({ "gerade", "weich", "rund (Kreise)" }, 1);
     addValue.setTextWhenNothingSelected (T8 ("Wert hinzufügen ..."));
@@ -196,8 +196,10 @@ PhaserPage::PhaserPage (ControlRegistry& r, LightManager& m)
     };
     erase.onClick = [this]
     {
-        question = ask (*this, "Phaser leeren", shown.name + T8 (" löschen? Cues und Presets, die ihn benutzen, zeigen dann ein Standbild."), T8 ("Löschen"), [this, i = index] { light.clearPhaser (i); show (i); });
+        question = ask (*this, "Effekt leeren", shown.name + T8 (" löschen? Cues und Presets, die ihn benutzen, zeigen dann ein Standbild."), T8 ("Löschen"), [this, i = index] { light.clearPhaser (i); show (i); });
     };
+    editor.onSelect = [this] (int s) { step = s; fill(); };
+    editor.onChange = [this] (const std::function<void (Phaser&)>& edit, bool final) { change (edit, final); };
     addStep.setTooltip (T8 ("Schritt anhängen"));
     addStep.onClick = [this]
     {
@@ -236,9 +238,9 @@ PhaserPage::PhaserPage (ControlRegistry& r, LightManager& m)
     prepareHint (message);
     viewport.setViewedComponent (&valueList, false);
     viewport.setScrollBarsShown (true, false);
-    captions = { { &name, "Name" }, { &drive, "Folgt" }, { &soundGain, "Empfindl." }, { &soundFall, "Abklingen" }, { &beats, "Dauer" }, { &spread, "Phase" }, { &direction, "Richtung" }, { &curve, "Kurve" }, { &groups, "Gruppen" }, { &blocks, "Blöcke" }, { &wings, "Wings" }, { &size, "Ausschlag" },
+    captions = { { &name, "Name" }, { &drive, "Folgt" }, { &soundGain, "Empfindl." }, { &soundFall, "Abklingen" }, { &beats, "Dauer" }, { &spread, "Phase" }, { &direction, "Richtung" }, { &curve, "Kurve" }, { &groups, "Gruppen" }, { &blocks, "Blöcke" }, { &wings, "Flügel" }, { &size, "Ausschlag" },
                  { &width, "Breite" }, { &transition, "Übergang" } };
-    for (auto* c : std::initializer_list<juce::Component*> { &follow, &tap, &bpm, &speed, &songs, &list, &toggle, &copy, &original, &erase, preview.get(), &addStep, &removeStep, &take, &width, &transition, &viewport, &addValue,
+    for (auto* c : std::initializer_list<juce::Component*> { &follow, &tap, &bpm, &speed, &songs, &list, &toggle, &copy, &original, &erase, preview.get(), &editor, &addStep, &removeStep, &take, &width, &transition, &viewport, &addValue,
                                                              &name, &beats, &direction, &curve, &spread, &groups, &blocks, &wings, &size, &solo, &relative, &message, &drive, &soundGain, &soundFall }) addAndMakeVisible (c);
     light.addChangeListener (this);
     show (0);
@@ -255,6 +257,15 @@ void PhaserPage::timerCallback()
 {
     if (! isShowing()) return;
     preview->repaint();
+    const auto now = light.moment().beat;
+    if (shown.isEmpty()) editor.setPlayhead (-1.0);
+    else if (shown.drive != Drive::beat) editor.setPlayhead (now.sound[(size_t) shown.drive - 1]);
+    else
+    {
+        double pos = now.beats / shown.beats;
+        pos -= std::floor (pos);
+        editor.setPlayhead (shown.direction != Direction::bounce ? pos : pos < 0.5 ? 2.0 * pos : 2.0 - 2.0 * pos);
+    }
     repaint (bpmArea);
     if (shown.drive != Drive::beat) repaint (levelArea);
 }
@@ -323,6 +334,7 @@ void PhaserPage::fill()
     original.setEnabled (index < (int) phaserTemplates().size() && ! phaserTemplates()[(size_t) index].isEmpty());
 
     step = juce::jlimit (0, juce::jmax (0, (int) shown.steps.size() - 1), step);
+    editor.set (shown, step);
     while (stepButtons.size() > (int) shown.steps.size()) stepButtons.removeLast();
     while (stepButtons.size() < (int) shown.steps.size())
     {
@@ -397,7 +409,9 @@ void PhaserPage::resized()
     drive.setBounds (drive.getBounds().withTrimmedRight (78));
 
     message.setBounds (area.removeFromBottom (18));
-    preview->setBounds (area.removeFromTop (juce::jlimit (90, 170, area.getHeight() / 4)));
+    preview->setBounds (area.removeFromTop (juce::jlimit (64, 120, area.getHeight() / 7)));
+    area.removeFromTop (gap);
+    editor.setBounds (area.removeFromTop (juce::jlimit (150, 340, area.getHeight() * 2 / 5)));
     area.removeFromTop (gap);
     stepTitle = area.removeFromTop (18);
     r = area.removeFromTop (rowHeight);

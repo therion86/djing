@@ -222,6 +222,6 @@ void MacroPage::paint (juce::Graphics& g)
     g.setColour (colours::dimText);
     for (auto& [c, text] : captions)
         if (c != &value || value.isVisible() || state.isVisible()) g.drawText (T8 (text), c->getX() - 126, c->getY(), 120, c->getHeight(), juce::Justification::centredRight, true);
-    g.drawFittedText (T8 ("Die Schritte laufen von oben nach unten, genau wie von Hand gedrückt. Beispiel: Gruppe wählen, Preset, Phaser. Ein zweiter Druck auf START bricht ein wartendes Macro ab."), hint, juce::Justification::topLeft, 2);
+    g.drawFittedText (T8 ("Die Schritte laufen von oben nach unten, genau wie von Hand gedrückt. Beispiel: Gruppe wählen, Preset, Effekt. Ein zweiter Druck auf START bricht ein wartendes Macro ab."), hint, juce::Justification::topLeft, 2);
 }
 }

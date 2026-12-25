@@ -23,7 +23,7 @@
 - **MIDI Learn:** oben *MIDI Learn* einschalten, Bedienelement anklicken, Element am Controller bewegen. Mit gehaltener Shift-Taste des Controllers entsteht eine Shift-Belegung. Esc beendet.
 - **Traktor Kontrol Z1:** MODE = Shift. FX-Tasten schalten FX 1/2, Shift + FX = Play, Shift + Kopfhörertaste = Cue, Shift + EQ und Filter = Effektparameter. Reagiert ein Regler nach einem Eingriff mit der Maus nicht, einmal über den angezeigten Wert drehen (Soft Takeover).
 - **Traktor Kontrol S4 MK3:** Traktor vorher schließen. Die Decktasten schalten links zwischen A und C, rechts zwischen B und D um.
-  - Pad-Modi: *Hotcue* = Hot Cues (Shift löscht), *Record* = Loop In, Loop Out, Loop an, Roll, halbieren, verdoppeln, Sprung zurück und vor, *Samples* = Videoclips (links Layer 1, rechts Layer 2), *Mute* = Licht (links Executor Go, mit Shift aus; rechts Flash, mit Shift Phaser 1 bis 8).
+  - Pad-Modi: *Hotcue* = Hot Cues (Shift löscht), *Record* = Loop In, Loop Out, Loop an, Roll, halbieren, verdoppeln, Sprung zurück und vor, *Samples* = Videoclips (links Layer 1, rechts Layer 2), *Mute* = Licht (links Abspieler Go, mit Shift aus; rechts Flash, mit Shift Effekt 1 bis 8).
   - Drehgeber: Move springt um die Loop-Länge, gedrückt = Roll. Loop stellt die Loop-Länge, gedrückt = Loop an/aus. Browser blättert (mit Shift in Zehnerschritten), gedrückt = laden, nur auf ein stehendes Deck.
   - Shift + Sync = Key Lock, Flux = Slip, Master = Titel anzeigen, View = Wellenformen, Playlist = Bibliothek.
   - Effekte: Haupttaste = ein/aus, Taste 1 und 2 = voriger und nächster Effekt, die Regler sind Dry/Wet und drei Parameter.
@@ -88,22 +88,22 @@ Was du von Hand einstellst, sind *Handwerte*. Sie gehen vor alles andere, die Ze
 
 1. **Gruppe:** Lampen wählen, **SPEICHERN**, auf der Seite *Show* einen Platz unter GRUPPEN drücken. Danach wählt der Platz diese Lampen wieder aus, mit Strg zusätzlich zur Auswahl.
 2. **Preset:** Lampen einstellen, oben wählen, was hineinsoll (z. B. *Preset: Farbe*), **SPEICHERN**, Platz unter PRESETS drücken. Ein Druck auf das Preset setzt die Werte für die gewählten Lampen. Farben und Helligkeit passen auch auf andere Lampentypen.
-3. **Cue:** Lampen einstellen oder Presets abrufen, **SPEICHERN**, bei einem Executor **+ CUE** drücken. Jeder weitere Cue kommt hinten an.
+3. **Cue:** Lampen einstellen oder Presets abrufen, **SPEICHERN**, bei einem Abspieler **+ CUE** drücken. Jeder weitere Cue kommt hinten an.
 4. **HANDWERTE LEEREN**, sonst überdecken sie die Cues. Dann **GO**: Jeder Druck geht einen Cue weiter.
 
-- **AUS** blendet den Executor aus, **FLASH** zeigt ihn voll, solange du drückst, der Fader regelt seine Helligkeit.
-- Ein Klick auf den Namen eines Executors zeigt seine Cueliste. *Fade* ist die Überblendzeit. *Weiter nach* schaltet von selbst weiter; bei jedem Cue eingetragen und mit *Wiederholen* ergibt das ein Lauflicht.
+- **AUS** blendet den Abspieler aus, **FLASH** zeigt ihn voll, solange du drückst, der Fader regelt seine Helligkeit.
+- Ein Klick auf den Namen eines Abspielers zeigt seine Cueliste. *Fade* ist die Überblendzeit. *Weiter nach* schaltet von selbst weiter; bei jedem Cue eingetragen und mit *Wiederholen* ergibt das ein Lauflicht.
 - Cues bauen aufeinander auf: Was ein Cue nicht enthält, bleibt wie im Cue davor.
 - Cue ändern: *In die Hand* holt ihn, dann umstellen, *Ersetzen* oder *Ergänzen*, HANDWERTE LEEREN.
 - Wer ein Preset überschreibt, ändert damit alle Cues, die es benutzen. Praktisch für Positionen in einem neuen Raum.
-- Laufen mehrere Executoren, gewinnt bei der Helligkeit der hellste, bei Farbe und Position der zuletzt gestartete.
+- Laufen mehrere Abspieler, gewinnt bei der Helligkeit der hellste, bei Farbe und Position der zuletzt gestartete.
 - Rechtsklick auf Gruppe oder Preset: umbenennen, löschen.
 
-### Phaser: Effekte im Takt
+### Effekte im Takt
 
-Ein Phaser lässt Werte im Takt durch mehrere Schritte laufen, verteilt über die gewählten Lampen. 20 fertige Effekte liegen bereit, 16 davon im Takt: Lauflicht, Hin und her, Aus der Mitte, Welle, Atmen, Beat-Puls, Wechsel, Glitzern, Regenbogen, Rot / Blau, Farben im Takt, Feuer, Kreis, Acht, Pan-Welle, Tilt-Welle.
+Ein Effekt lässt Werte im Takt durch mehrere Schritte laufen, verteilt über die gewählten Lampen. 20 fertige Effekte liegen bereit, 16 davon im Takt: Lauflicht, Hin und her, Aus der Mitte, Welle, Atmen, Beat-Puls, Wechsel, Glitzern, Regenbogen, Rot / Blau, Farben im Takt, Feuer, Kreis, Acht, Pan-Welle, Tilt-Welle.
 
-**Benutzen:** Lampen wählen, Seite *Phaser*, Effekt wählen, **AN / AUS**. Es zählt die Reihenfolge, in der die Lampen gewählt sind: in der Liste die des Patches, sonst die der Gruppe oder des Rahmens im Layout. Mehrere Phaser laufen gleichzeitig, wenn sie Verschiedenes steuern, z. B. Welle, Regenbogen und Kreis. Bewegungen laufen um die aktuelle Position; Pan und Tilt verschieben dabei die Mitte.
+**Benutzen:** Lampen wählen, Seite *Effekte*, Effekt wählen, **AN / AUS**. Es zählt die Reihenfolge, in der die Lampen gewählt sind: in der Liste die des Patches, sonst die der Gruppe oder des Rahmens im Layout. Mehrere Effekte laufen gleichzeitig, wenn sie Verschiedenes steuern, z. B. Welle, Regenbogen und Kreis. Bewegungen laufen um die aktuelle Position; Pan und Tilt verschieben dabei die Mitte.
 
 **Speichern:** wie andere Handwerte mit SPEICHERN in ein Preset oder einen Cue, danach HANDWERTE LEEREN.
 
@@ -115,48 +115,57 @@ Ein Phaser lässt Werte im Takt durch mehrere Schritte laufen, verteilt über di
 | Phase | 0° = alle gleich, 360° = ein Umlauf über alle Lampen |
 | Gruppen | jede n-te Lampe läuft gleich |
 | Blöcke | so viele Nachbarn laufen gemeinsam |
-| Wings | gespiegelte Abschnitte, 2 = von beiden Seiten zur Mitte |
+| Flügel | gespiegelte Abschnitte, 2 = von beiden Seiten zur Mitte |
 | Schritt: Breite, Übergang | wie lange der Schritt dauert und wie weich er beginnt; 0 % springt |
 
-**Eigener Phaser:** freien Platz wählen, Lampe einstellen, *Handwerte übernehmen*, mit **+** den nächsten Schritt anlegen und wiederholen. Oder ohne Umweg: Lampe einstellen, SPEICHERN, Phaser-Platz drücken; jedes Mal kommt ein Schritt dazu. *Vorgabe* holt den mitgelieferten Effekt zurück.
-Änderungen wirken überall, wo der Phaser benutzt wird, auch in Cues.
+**Verlauf mit der Maus:** Die Kurve zeigt einen ganzen Umlauf, die senkrechte Linie die aktuelle Stelle.
 
-**Takt:** Mit **FOLGT DER MUSIK** läuft das Licht auf dem Beat des Tempo-Masters. Ohne laufenden Song gilt der BPM-Regler; **TAP** im Takt drücken stellt ihn ein. *Tempo × ½* oder *× 2* macht alle Phaser langsamer oder schneller.
+- Punkt ziehen: hoch und runter = Wert, seitlich = Zeitpunkt. Er rastet auf halbe Schläge ein, mit Strg nicht. Umschalt hält den Zeitpunkt fest. Der letzte Punkt bleibt am Ende des Umlaufs.
+- Doppelklick auf eine freie Stelle setzt einen Zwischenpunkt, auf einem leeren Platz beginnt er einen neuen Effekt.
+- Rechtsklick auf einen Punkt: überblenden, hart springen oder entfernen.
+- Oben die Funktion wählen, die bearbeitet wird, z. B. Rot. Die anderen bleiben blass sichtbar.
+- Zeitleiste unten: Grenze ziehen = Dauer der Schritte, obere Ecke der Schräge ziehen = Länge der Überblendung.
+- Bei *Folgt: Sound* geht die Kurve von leise (links) nach laut (rechts), die Punkte verteilen sich dort von selbst gleichmäßig.
+
+**Eigener Effekt:** freien Platz wählen, Lampe einstellen, *Handwerte übernehmen*, mit **+** den nächsten Schritt anlegen und wiederholen. Oder ohne Umweg: Lampe einstellen, SPEICHERN, Effekt-Platz drücken; jedes Mal kommt ein Schritt dazu. *Vorgabe* holt den mitgelieferten Effekt zurück.
+Änderungen wirken überall, wo der Effekt benutzt wird, auch in Cues.
+
+**Takt:** Mit **FOLGT DER MUSIK** läuft das Licht auf dem Beat des Tempo-Masters. Ohne laufenden Song gilt der BPM-Regler; **TAP** im Takt drücken stellt ihn ein. *Tempo × ½* oder *× 2* macht alle Effekte langsamer oder schneller.
 
 **Nach Sound statt nach Takt:** *Folgt* von *Takt (BPM)* auf *Bass*, *Mitten*, *Höhen* oder *Gesamter Sound* stellen. Dann ist leise der erste und laut der letzte Schritt. Fertig auf den Plätzen 21 bis 24: Bass-Puls, Pegelanzeige, Höhen-Blitzen, Bass-Farbe.
 
-- *Empfindlichkeit*: höher = reagiert schon auf leisere Stellen. *Abklingen*: wie langsam das Licht nach einem Schlag zurückgeht. Beide gelten für alle Phaser nach Sound.
+- *Empfindlichkeit*: höher = reagiert schon auf leisere Stellen. *Abklingen*: wie langsam das Licht nach einem Schlag zurückgeht. Beide gelten für alle Effekte nach Sound.
 - Djing passt sich an leise und laute Songs selbst an. *Phase* verteilt den Pegel über die Lampen, 0° = alle gleich. *Rückwärts* beginnt auf der anderen Seite.
 - Beides zusammen: *Farben im Takt* und *Bass-Puls* gleichzeitig einschalten.
 - Gehört wird der Mix von Djing, kein Mikrofon und keine Musik aus anderen Programmen.
 
-Ohne STROBE FREI blitzen Phaser höchstens dreimal je Sekunde; schnellere laufen in halbem Tempo, nach Sound entfallen zu dichte Schläge.
+Ohne STROBE FREI blitzen Effekte höchstens dreimal je Sekunde; schnellere laufen in halbem Tempo, nach Sound entfallen zu dichte Schläge.
 
 ### Licht zum Song
 
-1. Cues in Executoren speichern (siehe *Show*).
+1. Cues in Abspielern speichern (siehe *Show*).
 2. In der Musikbibliothek Rechtsklick auf den Song, *Licht ...*.
-3. *Einsatz hinzufügen*, dann Position, Executor und Cue wählen. Liegt der Song auf einem Deck, übernimmt *Aus dem Deck ...* die aktuelle Stelle oder einen Hot Cue. *Executor ausschalten* geht auch.
+3. *Einsatz hinzufügen*, dann Position, Abspieler und Cue wählen. Liegt der Song auf einem Deck, übernimmt *Aus dem Deck ...* die aktuelle Stelle oder einen Hot Cue. *Abspieler ausschalten* geht auch.
 
-Im Set startet das Licht von selbst, sobald der Song das hörbare Deck ist, und stimmt auch nach Sprüngen. Endet der Song durch einen Wechsel, geht sein Licht aus, außer du hast den Executor inzwischen selbst weitergeschaltet. **LICHT ZUM SONG** auf der Seite *Phaser* schaltet die Automatik ab. Die Musikdateien bleiben unverändert.
+Im Set startet das Licht von selbst, sobald der Song das hörbare Deck ist, und stimmt auch nach Sprüngen. Endet der Song durch einen Wechsel, geht sein Licht aus, außer du hast den Abspieler inzwischen selbst weitergeschaltet. **LICHT ZUM SONG** auf der Seite *Effekte* schaltet die Automatik ab. Die Musikdateien bleiben unverändert.
 
 ### Layout: deine eigene Bedienfläche
 
-Acht freie Flächen wie die *Layout Views* der grandMA2, zum Beispiel eine je Location. Umschalten über die Tasten oben oder per MIDI.
+Acht freie Flächen, zum Beispiel eine je Location. Umschalten über die Tasten oben oder per MIDI.
 
 **Aufbauen:** Seite *Layout*, **BEARBEITEN** einschalten.
 
 - **+ Lampen** legt die gewählten Lampen auf die Fläche, ohne Auswahl alle. Schneller Weg von jeder Seite: Lampen wählen, SPEICHERN, Layout-Taste drücken.
-- **+ Taste ...** holt Gruppen, Presets, Phaser, Executoren, Macros, andere Layouts, Blackout, Regler und Videofunktionen. Regler werden zu Fadern; breiter als hoch gezogen liegen sie waagerecht.
+- **+ Taste ...** holt Gruppen, Presets, Effekte, Abspieler, Macros, andere Layouts, Blackout, Regler und Videofunktionen. Regler werden zu Fadern; breiter als hoch gezogen liegen sie waagerecht.
 - **+ Bild ...** legt ein Foto oder einen Plan in den Hintergrund. Djing speichert eine verkleinerte Kopie, dein Original bleibt unverändert. *Bild ...* in der zweiten Zeile legt ein Bild auf die gewählte Taste.
 - Ziehen verschiebt, die gelbe Ecke ändert die Größe, ein Rahmen wählt mehrere. *Anordnen ...* macht daraus Reihe, Spalte, Raster oder Kreis.
 - Tastatur: Pfeile verschieben, mit Umschalt fein, Entf löscht, Strg+A wählt alles, Strg+Z macht rückgängig. Alt beim Ziehen schaltet das Raster ab, Umschalt lässt Bilder verzerren.
 
-**Bedienen:** BEARBEITEN ausschalten, dann lässt sich nichts mehr verschieben. Lampen zeigen Farbe und Helligkeit. Ein Klick wählt eine Lampe, Strg+Klick mehrere, ein Rahmen alle darin. **Die Richtung, in die du den Rahmen ziehst, ist die Reihenfolge für Phaser**: von links nach rechts gezogen läuft das Lauflicht nach rechts.
+**Bedienen:** BEARBEITEN ausschalten, dann lässt sich nichts mehr verschieben. Lampen zeigen Farbe und Helligkeit. Ein Klick wählt eine Lampe, Strg+Klick mehrere, ein Rahmen alle darin. **Die Richtung, in die du den Rahmen ziehst, ist die Reihenfolge für Effekte**: von links nach rechts gezogen läuft das Lauflicht nach rechts.
 
 ### Macros: mehrere Schritte auf einen Druck
 
-Seite *Macros*: Platz wählen, mit **+ Schritt ...** Funktionen anhängen, z. B. *Gruppe: Movings*, *Preset: Blau*, *Phaser: Kreis*. Bei Schaltern und Reglern den Wert einstellen, unter *Pause danach* optional Sekunden. **START** drücken oder das Macro als Taste auf ein Layout legen.
+Seite *Macros*: Platz wählen, mit **+ Schritt ...** Funktionen anhängen, z. B. *Gruppe: Movings*, *Preset: Blau*, *Effekt: Kreis*. Bei Schaltern und Reglern den Wert einstellen, unter *Pause danach* optional Sekunden. **START** drücken oder das Macro als Taste auf ein Layout legen.
 
 - Ein zweiter Druck bricht ein wartendes Macro ab. Was schon ausgeführt ist, bleibt.
 - Pausen dauern mindestens 0,2 s. STROBE FREI, SPEICHERN, FLASH und andere Macros lassen sich nicht aufnehmen.

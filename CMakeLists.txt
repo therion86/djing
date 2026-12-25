@@ -100,6 +100,7 @@ target_sources(Djing PRIVATE
     src/ui/MappingEditor.cpp
     src/ui/LightWindow.cpp
     src/ui/LightShowPage.cpp
+    src/ui/CurveEditor.cpp
     src/ui/PhaserPage.cpp
     src/ui/ControlMenu.cpp
     src/ui/LayoutPage.cpp

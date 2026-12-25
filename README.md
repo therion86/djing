@@ -2,7 +2,7 @@
 
 Native DJ- und VJ-Software für Windows (C++20, JUCE 9).
 
-**Stand: Version 1.5.0, Phasen 1 bis 12 umgesetzt.** Vier Decks mit Beat-Sync, Hot Cues, Loops, Key Lock und Effekten sowie eine Musikbibliothek mit BPM- und Tonart-Analyse und Steuerung per MIDI- und HID-Controller. Dazu Videos, die den Songs folgen, eine Clip-Matrix mit drei Layern und eine Videoausgabe auf dem zweiten Bildschirm. Neu: Lichtsteuerung über Art-Net und sACN mit Patch, Import von GDTF und grandMA2, Gruppen, Presets, Cues, Executoren, Effekten nach Takt oder Sound (Phaser), Licht zum Song, frei gestaltbaren Layouts und Macros. Am echten Gerät geprüft ist davon die Ausgabe über sACN mit einem MA-Node und einer Lampe.
+**Stand: Version 1.5.0, Phasen 1 bis 12 umgesetzt.** Vier Decks mit Beat-Sync, Hot Cues, Loops, Key Lock und Effekten sowie eine Musikbibliothek mit BPM- und Tonart-Analyse und Steuerung per MIDI- und HID-Controller. Dazu Videos, die den Songs folgen, eine Clip-Matrix mit drei Layern und eine Videoausgabe auf dem zweiten Bildschirm. Neu: Lichtsteuerung über Art-Net und sACN mit Patch, Import von GDTF und grandMA2, Gruppen, Presets, Cues, Abspieler, Effekten nach Takt oder Sound (Lichteffekte), Licht zum Song, frei gestaltbaren Layouts und Macros. Am echten Gerät geprüft ist davon die Ausgabe über sACN mit einem MA-Node und einer Lampe.
 
 ## Starten
 

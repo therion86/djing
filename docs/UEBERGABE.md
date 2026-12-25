@@ -26,7 +26,7 @@ Vor dem Gerätewechsel immer committen und pushen, am anderen Gerät zuerst pull
 
 ## Als Nächstes: Lichtsteuerung
 
-Wunsch: „eine art dot2 on pc variante. einfache oberfläche und schöne steuerung“, integriert in Djing.
+Wunsch: einfache Oberfläche und schöne Steuerung, integriert in Djing.
 Vorhanden: grandMA3 4Port Node, Anschluss über LAN. Die Lampen pflegt der Auftraggeber selbst ein, Modelle sind für die Entwicklung nicht nötig.
 
 Vorgeschlagene Aufteilung, vom Auftraggeber noch nicht im Einzelnen bestätigt:
@@ -34,11 +34,11 @@ Vorgeschlagene Aufteilung, vom Auftraggeber noch nicht im Einzelnen bestätigt:
 | Phase | Inhalt |
 |---|---|
 | 9 | Ausgabe über Art-Net und sACN, Patch, Gerätebibliothek (GDTF) – **umgesetzt** |
-| 10 | Gruppen, Presets, Cues, Executoren – **umgesetzt** |
-| 11 | Phaser im Takt mit fertigen Effekten, Licht zum Song – **umgesetzt** |
-| 12 | Layouts wie die Layout Views der grandMA2 (Lampen, Tasten, Bilder frei anordnen) und Macros; ersetzt auf Wunsch des Auftraggebers die 2D-Bühnenansicht – **umgesetzt** |
+| 10 | Gruppen, Presets, Cues, Abspieler – **umgesetzt** |
+| 11 | Fertige und eigene Effekte im Takt, Licht zum Song – **umgesetzt** |
+| 12 | Layouts (Lampen, Tasten, Bilder frei anordnen) und Macros; ersetzt auf Wunsch des Auftraggebers die 2D-Bühnenansicht – **umgesetzt** |
 
-**Probe an der Hardware:** Node und eine Lampe laufen über sACN (Ergebnisse in `STATUS.md`). Offen sind mehrere Lampen, Cues, Phaser und Licht nach Sound am echten Gerät sowie die Störung über Art-Net.
+**Probe an der Hardware:** Node und eine Lampe laufen über sACN (Ergebnisse in `STATUS.md`). Offen sind mehrere Lampen, Cues, Effekte und Licht nach Sound am echten Gerät sowie die Störung über Art-Net.
 
 **Nächster Schritt, Traktor Kontrol S4 MK3:** Profil fertig (`KontrolS4Mk3.cpp`), Reglerstellungen stimmen mit dem Gerät überein. Offen ist die Handprobe mit dem Auftraggeber: jede Taste und LED, Richtung von Tempofader und Jogwheel, Farben, Pegel, Leuchtring. Rohdaten zeigt `DjingTests --controllers --raw 17cc 1720 <Sekunden>`.
 

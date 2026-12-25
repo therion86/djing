@@ -43,7 +43,7 @@ private:
     juce::TableListBox cues;
     juce::TextEditor executorName, offFade, cueName, fade, follow;
     juce::ToggleButton loop { "Wiederholen" };
-    juce::TextButton replace { "Ersetzen" }, merge { T8 ("Ergänzen") }, load { "In die Hand" }, up { "Hoch" }, down { "Runter" }, remove { T8 ("Löschen") }, clearExecutor { "Executor leeren" };
+    juce::TextButton replace { "Ersetzen" }, merge { T8 ("Ergänzen") }, load { "In die Hand" }, up { "Hoch" }, down { "Runter" }, remove { T8 ("Löschen") }, clearExecutor { "Abspieler leeren" };
     juce::Label message;
     juce::Rectangle<int> groupTitle, presetTitle, phaserTitle, cueTitle, executorLabels, cueLabels;
     juce::ScopedMessageBox question;

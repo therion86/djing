@@ -7,7 +7,8 @@ Jede Version braucht hier einen Abschnitt. Sein Text erscheint im Release auf Gi
 **Neu**
 - Traktor Kontrol S4 MK3 ohne Traktor nutzbar: Decks A bis D, Mixer, Effekte, Pads mit vier Modi, Drehgeber, Jogwheels, LEDs und Pegel. Noch nicht von Hand am Gerät geprüft; Motoren und Displays bleiben aus
 - Hot Cues lassen sich auch per Controller löschen
-- Licht nach Sound: Phaser folgen wahlweise dem Takt oder der Lautstärke von Bass, Mitten, Höhen oder Gesamtmix. Bass, Mitten und Höhen reagieren auf einzelne Schläge und passen sich dem Song an. Vier fertige Effekte: Bass-Puls, Pegelanzeige, Höhen-Blitzen, Bass-Farbe
+- Licht nach Sound: Effekte folgen wahlweise dem Takt oder der Lautstärke von Bass, Mitten, Höhen oder Gesamtmix. Bass, Mitten und Höhen reagieren auf einzelne Schläge und passen sich dem Song an. Vier fertige Effekte: Bass-Puls, Pegelanzeige, Höhen-Blitzen, Bass-Farbe
+- Lichteffekte mit der Maus zeichnen: Punkte in der Verlaufskurve ziehen, Zwischenpunkte per Doppelklick, Zeitleiste für Dauer und Überblendung
 - Wellenformen der Decks direkt untereinander im selben Zeitmaßstab, für Übergänge (Strg+0)
 - Tasten für die Decks: Q W E und A S D für Play, Cue, Sync, Umschalt+Pfeil lädt den gewählten Song
 - Seite *Verbindung*: Bei sACN gibt es keine Node-Suche mehr, sie wird dort nicht gebraucht
@@ -26,8 +27,8 @@ Erste Version als Release auf GitHub. Windows 10 oder 11 (64 Bit), Zip entpacken
 
 **Neu seit 1.0.0**
 - Lichtsteuerung über Art-Net und sACN mit Patch, Import von GDTF und grandMA2
-- Gruppen, Presets, Cues und acht Executoren
-- Phaser im Takt der Musik mit 16 fertigen Effekten
+- Gruppen, Presets, Cues und acht Abspieler
+- 16 fertige Effekte im Takt der Musik
 - Licht zum Song: Cues starten an festen Stellen
 - Frei gestaltbare Layouts und Macros
 

@@ -950,7 +950,7 @@ LightView::LightView (ControlRegistry& r, LightManager& m)
     auto* phasers = new PhaserPage (r, m);
     show->onEditPhaser = [this, phasers] (int i) { showTab (2); phasers->show (i); };
     tabs.addTab ("Show", bg, show, true);
-    tabs.addTab ("Phaser", bg, phasers, true);
+    tabs.addTab ("Effekte", bg, phasers, true);
     tabs.addTab ("Layout", bg, new LayoutPage (r, m), true);
     tabs.addTab ("Macros", bg, new MacroPage (r, m), true);
     tabs.addTab ("Lampenbibliothek", bg, new TypesPage (m), true);
@@ -974,7 +974,7 @@ void LightView::timerCallback()
     if (juce::Time::getMillisecondCounter() > messageUntil) message.clear();
     const int hands = light.countTouched();
     hint.setColour (juce::Label::textColourId, message.isNotEmpty() || hands > 0 ? colours::warning : colours::dimText);
-    hint.setText (message.isNotEmpty() ? message : registry.get ("light.store").isOn() ? T8 ("Jetzt eine Gruppe, ein Preset, einen Phaser (hängt einen Schritt an), das GO eines Executors oder ein Layout (nimmt die Lampen auf) drücken")
+    hint.setText (message.isNotEmpty() ? message : registry.get ("light.store").isOn() ? T8 ("Jetzt eine Gruppe, ein Preset, einen Effekt (hängt einen Schritt an), das GO eines Abspielers oder ein Layout (nimmt die Lampen auf) drücken")
                   : hands == 0 ? T8 ("Keine Handwerte, die Cues haben freie Bahn")
                                : juce::String (hands) + (hands == 1 ? T8 (" Lampe") : T8 (" Lampen")) + T8 (" von Hand gesetzt, das geht vor alle Cues"), juce::dontSendNotification);
     const auto s = light.getStatus();

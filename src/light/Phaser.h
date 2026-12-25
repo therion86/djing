@@ -44,6 +44,13 @@ struct Phaser
     void tidy();
     bool operator== (const Phaser&) const = default;
 };
+/** Teilt den Schritt an der Stelle t (0..1 des Umlaufs, bei Sound des Pegels), ohne dass sich der Umlauf verlängert. Liefert den neuen Schritt oder -1. */
+int insertStep (Phaser&, double t);
+/** Entfernt einen Schritt; seine Zeit bekommt der Nachbar. */
+void removeStep (Phaser&, int step);
+/** Verschiebt das Ende eines Schritts auf t (0..1), der Nachbar gleicht es aus. Der letzte Schritt endet immer mit dem Umlauf. */
+void moveStepEnd (Phaser&, int step, double t);
+
 using PhaserPool = std::array<Phaser, numLightPhasers>;
 
 /** Mitgelieferte Effekte nach Platz; dazwischen leere Plätze für eigene. */
@@ -72,11 +79,12 @@ struct Wave
     double span = 1.0;                          // bei Sound: so viel lauter als offset ist der letzte Schritt erreicht
     /** Ohne Strobe-Freigabe läuft ein Verlauf mit mehr als drei Blitzen je Sekunde in halbem Tempo, notfalls mehrfach halbiert. */
     double at (const BeatNow&) const;
-private:
     double atLevel (double level, bool strobe) const;
 };
 /** Verteilung: 0 bis unter 1 Umlauf. */
 double phaserOffset (const Phaser&, int index, int count);
+/** Verlauf einer Funktion mit Werten von 0 bis 1 bzw. -1 bis 1, für eine Lampe und einen Umlauf je Schlag; zum Zeichnen. */
+Wave previewWave (const Phaser&, int parameter);
 /** channel -1 = gerechneter Dimmer. Leer, wenn der Phaser diesen Kanal nicht betrifft. Dimmer in 0..1, sonst Rohwerte. */
 std::shared_ptr<const Wave> makeWave (const Fixture&, int channel, const Phaser&, const Fx&);
 

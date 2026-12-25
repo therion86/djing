@@ -287,7 +287,7 @@ void LightManager::applyPhaser (int slot)
 {
     const auto& p = phasers[(size_t) slot];
     if (p.isEmpty()) return;
-    if (selection.empty()) return say (T8 ("Bitte zuerst Lampen oder eine Gruppe wählen, dann den Phaser drücken."));
+    if (selection.empty()) return say (T8 ("Bitte zuerst Lampen oder eine Gruppe wählen, dann den Effekt drücken."));
     const auto used = p.parameters();
     const auto others = otherColours (p);
     std::vector<Fixture*> lamps;                // in der Reihenfolge der Auswahl
@@ -346,7 +346,7 @@ void LightManager::rebindPhasers()
 void LightManager::setPhaser (int i, Phaser p, bool final)
 {
     p.tidy();
-    if (p.name.trim().isEmpty()) p.name = "Phaser " + juce::String (i + 1);
+    if (p.name.trim().isEmpty()) p.name = "Effekt " + juce::String (i + 1);
     if (p.isEmpty()) return clearPhaser (i);
     const bool changed = ! (p == phasers[(size_t) i]);
     phasers[(size_t) i] = std::move (p);
@@ -377,7 +377,7 @@ juce::Result LightManager::takeStep (PhaserStep& step, bool relative) const
 juce::Result LightManager::addPhaserStep (int i)
 {
     auto p = phasers[(size_t) i];
-    if (p.isEmpty()) { p = {}; p.relative = false; p.name = "Phaser " + juce::String (i + 1); }
+    if (p.isEmpty()) { p = {}; p.relative = false; p.name = "Effekt " + juce::String (i + 1); }
     if (p.steps.size() >= 32) return juce::Result::fail (T8 ("Mehr als 32 Schritte sind nicht möglich."));
     PhaserStep step;
     if (! p.steps.empty()) step = p.steps.back();
@@ -420,13 +420,13 @@ int LightManager::freePhaser() const
 juce::Result LightManager::addCue (int executor)
 {
     auto& e = executors[(size_t) executor];
-    if (e.cues.size() >= 500) return juce::Result::fail (T8 ("Mehr als 500 Cues je Executor sind nicht möglich."));
+    if (e.cues.size() >= 500) return juce::Result::fail (T8 ("Mehr als 500 Cues je Abspieler sind nicht möglich."));
     Cue c;
     c.look = touchedLook (Category::all, false);
     if (c.look.empty()) return juce::Result::fail (T8 ("Nichts zu speichern: Stelle zuerst Lampen von Hand ein oder rufe ein Preset ab."));
     c.name = "Cue " + juce::String (e.cues.size() + 1);
     c.id = e.nextId++;
-    if (e.name.isEmpty()) e.name = "Executor " + juce::String (executor + 1);
+    if (e.name.isEmpty()) e.name = "Abspieler " + juce::String (executor + 1);
     e.cues.push_back (std::move (c));
     showChanged (false);
     return juce::Result::ok();
@@ -596,7 +596,7 @@ void LightManager::goTo (int executor, int cue)
 void LightManager::go (int executor)
 {
     const auto& e = executors[(size_t) executor];
-    if (e.cues.empty()) return say (T8 ("Executor ") + juce::String (executor + 1) + T8 (" ist leer. Lampen einstellen, SPEICHERN und dann dessen GO drücken."));
+    if (e.cues.empty()) return say (T8 ("Abspieler ") + juce::String (executor + 1) + T8 (" ist leer. Lampen einstellen, SPEICHERN und dann dessen GO drücken."));
     const int next = e.current + 1;
     if (next < (int) e.cues.size()) goTo (executor, next);
     else if (e.loop) goTo (executor, 0);

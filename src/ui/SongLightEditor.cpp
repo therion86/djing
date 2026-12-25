@@ -127,7 +127,7 @@ void SongLightEditor::showSelected()
     executor.setSelectedId (on ? lights[(size_t) row].executor + 1 : 0, juce::dontSendNotification);
     cue.clear (juce::dontSendNotification);
     if (! on) return;
-    cue.addItem ("Executor ausschalten", 1);
+    cue.addItem ("Abspieler ausschalten", 1);
     for (auto& c : audio.light.getExecutor (lights[(size_t) row].executor).cues) cue.addItem (c.name, c.id + 1);
     cue.setTextWhenNothingSelected (T8 ("Cue gelöscht"));
     cue.setSelectedId (lights[(size_t) row].cue + 1, juce::dontSendNotification);
@@ -144,7 +144,7 @@ void SongLightEditor::paintListBoxItem (int row, juce::Graphics& g, int w, int h
     g.setColour (colours::dimText);
     g.drawText (clockText (s.offset), 6, 0, 70, h, juce::Justification::centredLeft);
     g.setColour (s.cue > 0 && i < 0 ? colours::warning : colours::text);
-    g.drawText ((e.name.isEmpty() ? "Executor " + juce::String (s.executor + 1) : e.name) + ":  " + (s.cue <= 0 ? juce::String ("aus") : i >= 0 ? e.cues[(size_t) i].name : T8 ("Cue gelöscht")), 80, 0, w - 86, h, juce::Justification::centredLeft, true);
+    g.drawText ((e.name.isEmpty() ? "Abspieler " + juce::String (s.executor + 1) : e.name) + ":  " + (s.cue <= 0 ? juce::String ("aus") : i >= 0 ? e.cues[(size_t) i].name : T8 ("Cue gelöscht")), 80, 0, w - 86, h, juce::Justification::centredLeft, true);
 }
 
 void SongLightEditor::resized()
@@ -174,7 +174,7 @@ void SongLightEditor::paint (juce::Graphics& g)
     if (const auto* t = audio.library.find (track))
         g.drawText (t->stored.artist + (t->stored.artist.isEmpty() ? "" : " - ") + t->stored.title, area.removeFromTop (22), juce::Justification::centredLeft, true);
     g.setFont (uiFont (13.0f));
-    for (auto [c, text] : { std::pair<juce::Component*, const char*> { &offset, "Stelle im Song" }, { &executor, "Executor" }, { &cue, "Startet" } })
+    for (auto [c, text] : { std::pair<juce::Component*, const char*> { &offset, "Stelle im Song" }, { &executor, "Abspieler" }, { &cue, "Startet" } })
         g.drawText (text, c->getBounds().withX (14).withWidth (104), juce::Justification::centredLeft);
 }
 

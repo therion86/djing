@@ -204,7 +204,7 @@ LightShowPage::LightShowPage (ControlRegistry& r, LightManager& m) : registry (r
     };
     clearExecutor.onClick = [this]
     {
-        question = ask (*this, "Executor leeren", light.getExecutor (executor).name + T8 (" mit allen Cues löschen?"), T8 ("Löschen"), [this, e = executor] { light.clearExecutor (e); });
+        question = ask (*this, "Abspieler leeren", light.getExecutor (executor).name + T8 (" mit allen Cues löschen?"), T8 ("Löschen"), [this, e = executor] { light.clearExecutor (e); });
     };
     prepareHint (message);
     for (auto* c : std::initializer_list<juce::Component*> { &cues, &executorName, &offFade, &loop, &cueName, &fade, &follow, &replace, &merge, &load, &up, &down, &remove, &clearExecutor, &message }) addAndMakeVisible (c);
@@ -406,15 +406,15 @@ void LightShowPage::paint (juce::Graphics& g)
     g.setFont (uiFont (13.0f, true));
     g.drawText (T8 ("GRUPPEN"), groupTitle, juce::Justification::centredLeft);
     g.drawText (T8 ("PRESETS"), presetTitle, juce::Justification::centredLeft);
-    g.drawText (T8 ("PHASER"), phaserTitle, juce::Justification::centredLeft);
+    g.drawText (T8 ("EFFEKTE"), phaserTitle, juce::Justification::centredLeft);
     const auto& e = light.getExecutor (executor);
-    g.drawText (T8 ("CUELISTE: ") + (e.cues.empty() ? "Executor " + juce::String (executor + 1) + " (leer)" : e.name), cueTitle, juce::Justification::centredLeft, true);
+    g.drawText (T8 ("CUELISTE: ") + (e.cues.empty() ? "Abspieler " + juce::String (executor + 1) + " (leer)" : e.name), cueTitle, juce::Justification::centredLeft, true);
     g.setColour (colours::dimText);
     g.setFont (uiFont (12.0f));
     g.drawText (T8 ("Klick ruft ab, Rechtsklick benennt um"), groupTitle, juce::Justification::centredRight, true);
     g.drawText (T8 ("Lampen wählen, Klick startet und stoppt, Rechtsklick bearbeitet"), phaserTitle, juce::Justification::centredRight, true);
     g.drawText (T8 ("Doppelklick springt zum Cue"), cueTitle, juce::Justification::centredRight, true);
-    for (auto [c, text, row] : { std::tuple<juce::Component*, const char*, juce::Rectangle<int>*> { &executorName, "Name des Executors", &executorLabels }, { &offFade, "Aus in s", &executorLabels },
+    for (auto [c, text, row] : { std::tuple<juce::Component*, const char*, juce::Rectangle<int>*> { &executorName, "Name des Abspielers", &executorLabels }, { &offFade, "Aus in s", &executorLabels },
                                  { &cueName, "Name des Cues", &cueLabels }, { &fade, "Fade in s", &cueLabels }, { &follow, "Weiter nach s", &cueLabels } })
         g.drawText (text, c->getX() + 2, row->getY(), juce::jmax (90, c->getWidth()), 16, juce::Justification::centredLeft);
 }

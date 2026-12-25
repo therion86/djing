@@ -1,4 +1,5 @@
 #pragma once
+#include "CurveEditor.h"
 #include "LightUi.h"
 #include "light/LightManager.h"
 
@@ -38,6 +39,7 @@ private:
     juce::TextButton toggle { "AN / AUS" }, copy { "Kopieren" }, original { "Vorgabe" }, erase { "Leeren" }, addStep { "+" }, removeStep { T8 ("–") }, take { T8 ("Handwerte übernehmen") };
     juce::OwnedArray<juce::TextButton> stepButtons;
     std::unique_ptr<Preview> preview;
+    CurveEditor editor;
     juce::TextEditor name;
     juce::ComboBox drive, beats, direction, curve, addValue;
     juce::Slider spread, groups, blocks, wings, size, width, transition;

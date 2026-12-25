@@ -51,6 +51,102 @@ void Phaser::tidy()
     }
 }
 
+namespace
+{
+double totalWidth (const Phaser& p) { double w = 0.0; for (auto& s : p.steps) w += s.width; return w; }
+/** Schmale Schritte dürfen nicht an die Untergrenze von tidy() stoßen, sonst verschieben sich alle anderen. */
+void keepWidths (Phaser& p)
+{
+    double least = 1.0;
+    for (auto& s : p.steps) least = juce::jmin (least, s.width);
+    if (least < 0.05) for (auto& s : p.steps) s.width *= 0.05 / juce::jmax (1.0e-6, least);
+}
+constexpr double narrowest = 0.005;             // Anteil am Umlauf
+}
+
+Wave previewWave (const Phaser& p, int parameter)
+{
+    Wave w;
+    w.curve = p.curve;
+    w.beats = 1.0;
+    w.drive = p.drive;
+    const double total = juce::jmax (1.0e-6, totalWidth (p));
+    double start = 0.0;
+    for (auto& s : p.steps)
+    {
+        const auto v = s.values.find (parameter);
+        w.starts.push_back (start);
+        w.widths.push_back (s.width / total);
+        w.transitions.push_back (s.transition);
+        w.values.push_back (v != s.values.end() ? v->second : 0.0);
+        start += s.width / total;
+    }
+    return w;
+}
+
+int insertStep (Phaser& p, double t)
+{
+    const int n = (int) p.steps.size();
+    if (n == 0 || n >= 32) return -1;
+    t = juce::jlimit (0.0, 1.0, t);
+    PhaserStep added;
+    const auto fillValues = [&] { for (const int q : p.parameters()) { const auto w = previewWave (p, q); added.values[q] = p.drive == Drive::beat ? w.at ({ juce::jmin (t, 0.999999) }) : w.atLevel (t, true); } };
+    if (p.drive != Drive::beat)
+    {
+        fillValues();
+        const int at = juce::jlimit (0, n, (int) (t * (n - 1)) + 1);
+        added.width = p.steps[(size_t) juce::jmin (at, n - 1)].width;
+        added.transition = p.steps[(size_t) juce::jmin (at, n - 1)].transition;
+        p.steps.insert (p.steps.begin() + at, added);
+        return at;
+    }
+    const double total = totalWidth (p);
+    double start = 0.0;
+    int k = 0;
+    while (k < n - 1 && t > start + p.steps[(size_t) k].width / total) start += p.steps[(size_t) k++].width / total;
+    const double length = p.steps[(size_t) k].width / total;
+    if (length < 2.0 * narrowest) return -1;
+    t = juce::jlimit (start + narrowest, start + length - narrowest, t);
+    fillValues();
+    auto& later = p.steps[(size_t) k];
+    const double u = (t - start) / length, fade = later.transition;
+    added.width = later.width * u;
+    later.width *= 1.0 - u;
+    if (fade > 0.0)                             // sonst springen beide wie bisher
+    {
+        added.transition = juce::jmin (1.0, fade / u);
+        later.transition = fade > u ? (fade - u) / (1.0 - u) : 1.0;
+    }
+    else added.transition = 0.0;
+    p.steps.insert (p.steps.begin() + k, added);
+    keepWidths (p);
+    return k;
+}
+
+void removeStep (Phaser& p, int step)
+{
+    const int n = (int) p.steps.size();
+    if (n < 2 || step < 0 || step >= n) return;
+    p.steps[(size_t) (step < n - 1 ? step + 1 : step - 1)].width += p.steps[(size_t) step].width;
+    p.steps.erase (p.steps.begin() + step);
+}
+
+void moveStepEnd (Phaser& p, int step, double t)
+{
+    const int n = (int) p.steps.size();
+    if (step < 0 || step >= n - 1) return;
+    const double total = totalWidth (p);
+    double start = 0.0;
+    for (int i = 0; i < step; ++i) start += p.steps[(size_t) i].width / total;
+    auto &a = p.steps[(size_t) step], &b = p.steps[(size_t) step + 1];
+    const double both = (a.width + b.width) / total;
+    if (both < 2.0 * narrowest) return;
+    const double width = juce::jlimit (narrowest, both - narrowest, t - start);
+    a.width = width * total;
+    b.width = (both - width) * total;
+    keepWidths (p);
+}
+
 const std::vector<Phaser>& phaserTemplates()
 {
     static const auto all = []

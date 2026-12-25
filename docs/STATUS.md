@@ -13,8 +13,8 @@ Verbindlich ist die Ansicht *Einstellungen → Funktionsstatus*: Sie wird zur La
 | 7 | Projektionsmapping | **fertig**, auf zwei Monitoren geprüft; Probe mit echten Projektoren offen |
 | 8 | Optimierung, Stabilitäts- und Hardwaretests, Paket | **fertig**, längerer echter Auftritt offen |
 | 9 | Licht: Art-Net, sACN, Patch, Lampenbibliothek mit GDTF | **fertig**, sACN an Node und Lampe geprüft, Art-Net dort gestört |
-| 10 | Licht: Gruppen, Presets, Cues, Executoren | **fertig**, noch an keiner Lampe geprüft |
-| 11 | Licht: Phaser im Takt, fertige Effekte, Licht zum Song | **fertig**, noch an keiner Lampe geprüft |
+| 10 | Licht: Gruppen, Presets, Cues, Abspieler | **fertig**, noch an keiner Lampe geprüft |
+| 11 | Licht: Effekte im Takt, Licht zum Song | **fertig**, noch an keiner Lampe geprüft |
 | 12 | Licht: Layouts und Macros (statt 2D-Bühnenansicht) | **fertig**, noch an keiner Lampe geprüft |
 
 ## Erste Lichtprobe am Gerät (25.12.2026, zweiter PC)
@@ -29,6 +29,10 @@ Verbindlich ist die Ansicht *Einstellungen → Funktionsstatus*: Sie wird zur La
 
 `DjingTests.exe --nodes` zeigt Netzwerkanschlüsse und gefundene Art-Net-Geräte, verändert nichts.
 
+## Verlaufskurve der Lichteffekte (1.5.0)
+
+Punkte ziehen, Zwischenpunkt per Doppelklick, Überblendungen und Schrittgrenzen in der Zeitleiste. Geprüft: Rechnung der Punkte, Doppelklick und Ziehen mit simulierter Maus, Darstellung ab 1060 × 736. **Nicht geprüft:** Rechtsklick-Menü und Zeitleiste von Hand, Wirkung an der echten Lampe. **Fehlt:** Kurvenform je Punkt, 2D-Bahn für Pan/Tilt.
+
 ## Licht nach Sound (1.5.0)
 
 | Geprüft (25.12.2026, zweiter PC) | Ergebnis |
@@ -37,7 +41,7 @@ Verbindlich ist die Ansicht *Einstellungen → Funktionsstatus*: Sie wird zur La
 | Blitzgrenze bei acht Schlägen je Sekunde | höchstens drei Anstiege je Sekunde |
 | Laufendes Deck bis zum Licht, ohne Soundkarte | bestanden |
 | Acht echte Songs aus den 80ern, gerechnet ohne Lampe | "99 Luftballons" mit Schlagzeug etwa 16 Bass-Schläge je 10 s (96 BPM), "Another One Bites the Dust" 18 (110 BPM), "Teardrops" 22 (133 BPM); bei "Der Kommissar" und AC/DC unregelmäßiger |
-| Vorhandene Show bekommt die vier neuen Phaser nur auf freie Plätze | bestanden |
+| Vorhandene Show bekommt die vier neuen Effekte nur auf freie Plätze | bestanden |
 
 **Nicht geprüft:** Eindruck an der echten Lampe mit der neuen Schlagerkennung, Verzögerung zwischen Ton und Licht (sie wird bei Sound nicht ausgeglichen), Betrieb mit externem Mixer.
 
@@ -47,7 +51,7 @@ Leiste über die ganze Breite für zwei bis vier Decks, gemeinsamer Zeitmaßstab
 
 ## Phase 12 im Detail
 
-Auf Wunsch statt der 2D-Bühnenansicht: Layouts wie bei der grandMA2 und Macros.
+Auf Wunsch statt der 2D-Bühnenansicht: frei gestaltbare Layouts und Macros.
 Funktioniert: 8 Layouts mit Lampen, Tasten, Fadern, Bildern und Text (je bis zu 1000 Elemente); Verschieben, Größe, Raster, Reihe/Spalte/Raster/Kreis, Ebenen, Farben, Rückgängig; getrenntes Bedienen und Bearbeiten; Lampen mit aktueller Farbe und Helligkeit einschließlich Master und Blackout; Auswahl per Rahmen in Zugrichtung;
 16 Macros mit bis zu 64 Schritten und Pausen; Umschalten der Layouts und Starten der Macros über die ControlRegistry, damit auch per MIDI Learn.
 
@@ -68,40 +72,40 @@ Grenzen:
 
 ## Phase 11 im Detail
 
-Funktioniert: 24 Phaser-Plätze, 16 davon mit fertigen Effekten belegt; je bis zu 32 Schritte mit Breite und Übergang, Verteilung, Gruppen, Blöcke, Flügel, vier Laufrichtungen, drei Kurven; Dimmer, Farbe, Position und Strahl;
+Funktioniert: 24 Effekt-Plätze, 16 davon mit fertigen Effekten belegt; je bis zu 32 Schritte mit Breite und Übergang, Verteilung, Gruppen, Blöcke, Flügel, vier Laufrichtungen, drei Kurven; Dimmer, Farbe, Position und Strahl;
 Position relativ oder absolut; Speichern in Presets und Cues; Änderungen wirken überall; Live-Vorschau; Takt vom Tempo-Master, von Hand oder getippt, Tempofaktor ¼ bis 4; Licht zum Song mit beliebig vielen Einsätzen.
 
 | Geprüft (24.12.2026, zweiter PC) | Ergebnis |
 |---|---|
 | Verlauf, Verteilung, alle 16 Vorgaben, Speichern, Neustart, Blitzgrenze (Rechentest) | bestanden |
-| Phaser als Art-Net-Pakete über den eigenen PC (127.0.0.1) | bestanden |
+| Effekte als Art-Net-Pakete über den eigenen PC (127.0.0.1) | bestanden |
 | Laufendes Deck bis zum Licht (Testsong mit 125 BPM, ohne Soundkarte): Takt, Sprung vor und zurück, Einsätze, Weiterlaufen nach dem Stopp | Abweichung unter 0,06 Schlägen, Einsätze richtig |
 | Musikbibliothek ohne Lichteinsätze (Stand 1.2.0) wird erweitert, der Track bleibt erhalten (Testdatenbank) | bestanden |
-| 200 Lampen mit Phaser auf drei Farben | 0,086 ms je Bild von 25 ms |
-| Seite *Phaser* und Fenster *Licht zum Song* über die echten Bedienelemente | bestanden |
+| 200 Lampen mit Effekt auf drei Farben | 0,086 ms je Bild von 25 ms |
+| Seite *Effekte* und Fenster *Licht zum Song* über die echten Bedienelemente | bestanden |
 
-**Nicht geprüft:** echte Lampen und Node (Aussehen der Effekte, Verzögerung zwischen Ton und Licht), Bedienung über einen MIDI-Controller, Belastungstest mit laufenden Phasern.
+**Nicht geprüft:** echte Lampen und Node (Aussehen der Effekte, Verzögerung zwischen Ton und Licht), Bedienung über einen MIDI-Controller, Belastungstest mit laufenden Lichteffekten.
 
 Grenzen:
-- Schritte kennen keine eigene Beschleunigung wie bei MA3, nur Übergang und eine Kurve für den ganzen Phaser.
-- Alle Phaser teilen einen Takt; das Tempo unterscheidet sich über die Dauer in Schlägen.
-- Je Kanal läuft nur ein Phaser.
+- Schritte kennen keine eigene Beschleunigung, nur Übergang und eine Kurve für den ganzen Effekt.
+- Alle Effekte teilen einen Takt; das Tempo unterscheidet sich über die Dauer in Schlägen.
+- Je Kanal läuft nur ein Effekt.
 - Ist das Beatgrid eines Songs falsch, liegt auch das Licht daneben.
 - Springt man vor den ersten Lichteinsatz eines Songs zurück, bleibt das Licht stehen.
 - Ohne Strobe-Freigabe gilt die Grenze von drei Blitzen je Sekunde für jede Lampe einzeln, nicht für alle zusammen.
 
 ## Phase 10 im Detail
 
-Funktioniert: 16 Gruppen, 32 Presets (alles oder nur Dimmer, Farbe, Position, Strahl), 8 Executoren mit je bis zu 500 Cues; Fade, automatisches Weiterschalten, Wiederholen, Go, Zurück, Aus, Flash und Fader;
+Funktioniert: 16 Gruppen, 32 Presets (alles oder nur Dimmer, Farbe, Position, Strahl), 8 Abspieler mit je bis zu 500 Cues; Fade, automatisches Weiterschalten, Wiederholen, Go, Zurück, Aus, Flash und Fader;
 Cues benennen, ordnen, ersetzen, ergänzen, löschen und zum Bearbeiten laden; ein geändertes Preset ändert alle Cues, die es benutzen; Speichern in `licht.json`. Alle Tasten und Fader sind Einträge der ControlRegistry.
 
 | Geprüft (24.12.2026, zweiter PC) | Ergebnis |
 |---|---|
-| Speichern, Abrufen, Überblenden, Zusammenspiel zweier Executoren, Flash, Folgen, Lampenwechsel, Neustart (Rechentest mit gestellter Uhr) | bestanden |
+| Speichern, Abrufen, Überblenden, Zusammenspiel zweier Abspieler, Flash, Folgen, Lampenwechsel, Neustart (Rechentest mit gestellter Uhr) | bestanden |
 | Überblendung als Art-Net-Pakete über den eigenen PC (127.0.0.1), Fader und Blackout währenddessen | bestanden |
 | Seite *Show* über die echten Tasten samt Rückfrage beim Überschreiben, bei 1060 × 736 und 1240 × 816 | bestanden |
 
-**Nicht geprüft:** echte Lampen und Node, Bedienung über einen MIDI-Controller, Belastungstest mit laufenden Executoren, die Dialoge *Umbenennen* und *Löschen*.
+**Nicht geprüft:** echte Lampen und Node, Bedienung über einen MIDI-Controller, Belastungstest mit laufenden Abspielern, die Dialoge *Umbenennen* und *Löschen*.
 
 Grenzen:
 - Eine Zeit je Cue; keine getrennten Zeiten für Helligkeit und Farbe, keine Verzögerung.
@@ -299,7 +303,7 @@ Liegt die Videoausgabe auf demselben Bildschirm, erscheint der Titel stattdessen
   Laden während der Wiedergabe (ohne Speicheranforderung im Audio-Thread), Analyse, Sync, Loops, Cues, Effekte,
   Controller (MIDI, HID-Berichte, Anlernen, Soft Takeover, LEDs, Jogwheel, Speichern),
   Bibliothek (Import, Neustart, verschobene Dateien, beschädigte Datenbank, 30 000 Tracks, Musikordner, Originaldateien unverändert), Audio-Setups
-- Licht: Berechnung der DMX-Werte, GDTF und grandMA2, Pakete, Patch, Gruppen, Presets, Cues, Überblendungen, Phaser, Takt, Licht zum Song, Layouts, Macros, Bedienung über die Registry, Senden an den eigenen PC
+- Licht: Berechnung der DMX-Werte, GDTF und grandMA2, Pakete, Patch, Gruppen, Presets, Cues, Überblendungen, Effekte, Takt, Licht zum Song, Layouts, Macros, Bedienung über die Registry, Senden an den eigenen PC
 - Video: Dekoder auf GPU und CPU mit nummerierten Bildern, Compositor pixelgenau, Zeitrechnung, Engine mit laufendem Audio, Zuordnung und Speichern
 - `DjingTests --write-video <Datei> <Breite> <Höhe> <Bilder/s> <Sekunden>` erzeugt ein Testvideo, `DjingTests --video-load <Songvideo> <Clip> <Monitor[,Monitor] oder -> <Sekunden>` misst die Bildrate unter Last
 - `DjingTests --ohne-bild`: alles außer den Bildtests, für GitHub

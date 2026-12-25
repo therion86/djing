@@ -1,6 +1,7 @@
 #include "SelfTest.h"
 #include "AppContext.h"
 #include "audio/AudioDecoder.h"
+#include "ui/CurveEditor.h"
 #include "ui/LayoutPage.h"
 #include "ui/LightWindow.h"
 #include "ui/MacroPage.h"
@@ -683,6 +684,32 @@ static void checkLight (AppContext& app, const juce::File& dir, juce::StringArra
         settle();
         checkTree (view, "Phaser " + juce::String (i + 1), errors);
         expect (savePng (view, dir.getChildFile ("licht-phaser-" + juce::String (i + 1) + ".png")), "Screenshot");
+    }
+    // Verlauf mit der Maus: Zwischenpunkt setzen, ziehen und wieder zuruecknehmen
+    if (auto* editor = findChild<CurveEditor> (view); editor == nullptr) expect (false, "Verlauf fehlt");
+    else
+    {
+        const auto old = light.getPhaser (8);
+        const auto event = [&] (juce::Point<float> at, juce::Point<float> from, bool dragged)
+        {
+            return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier), 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, editor, editor,
+                                     juce::Time::getCurrentTime(), from, juce::Time::getCurrentTime(), 1, dragged);
+        };
+        const auto a = editor->pointAt (0), b = editor->pointAt (1);
+        const juce::Point<float> middle { (a.x + b.x) * 0.5f, (float) editor->getHeight() * 0.5f };
+        editor->mouseDoubleClick (event (middle, middle, false));
+        settle();
+        expect (light.getPhaser (8).steps.size() == old.steps.size() + 1, "Doppelklick setzt keinen Zwischenpunkt");
+        const auto from = editor->pointAt (1), to = from + juce::Point<float> (17.0f, -30.0f);
+        const double value = light.getPhaser (8).steps[1].values.at (editor->getParameter());
+        editor->mouseDown (event (from, from, false));
+        editor->mouseDrag (event (to, from, true));
+        editor->mouseUp (event (to, from, true));
+        settle();
+        expect (editor->pointAt (1).getDistanceFrom (to) < 8.0f && light.getPhaser (8).steps[1].values.at (editor->getParameter()) > value, "Ziehen bewegt den Punkt nicht");
+        expect (savePng (view, dir.getChildFile ("licht-verlauf.png")), "Screenshot");
+        light.setPhaser (8, old, true);
+        settle();
     }
     if (auto* add = button ("+")) { add->onClick(); settle(); }
     expect (light.getPhaser (8).steps.size() == 7, "Schritt anhaengen");

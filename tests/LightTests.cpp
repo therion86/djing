@@ -757,6 +757,55 @@ struct LightTests : juce::UnitTest
             expect (juce::exactlyEqual (levels.read (true)[0], 0.0), "Audio steht, Licht bleibt an");
         }
 
+        beginTest ("Verlauf: Zwischenpunkt, Ziehen, Entfernen");
+        {
+            Phaser base;
+            base.curve = Curve::linear;
+            base.steps = { { { { 0, 1.0 } }, 1.0, 1.0 }, { { { 0, 0.0 } }, 1.0, 1.0 } };
+            const auto before = previewWave (base, 0);
+            near_ (before.at ({ 0.25 }), 0.5);
+            const auto same = [&] (const Phaser& q, const char* what)
+            {
+                const auto after = previewWave (q, 0);
+                double worst = 0.0;
+                for (double t = 0.0; t < 1.0; t += 0.01) worst = juce::jmax (worst, std::abs (after.at ({ t }) - before.at ({ t })));
+                expect (worst < 1.0e-6, juce::String (what) + ": Abweichung " + juce::String (worst, 6));
+            };
+            auto q = base;
+            expectEquals (insertStep (q, 0.3), 0);
+            expect (q.steps.size() == 3);
+            same (q, "Zwischenpunkt allein aendert den Verlauf nicht");
+            expectEquals (insertStep (q, 0.301), 1);             // sehr schmaler Schritt
+            auto tidied = q;
+            tidied.tidy();
+            expect (tidied == q, "schmale Schritte ueberstehen die Grenzen");
+            same (q, "zweiter Punkt");
+            light::removeStep (q, 1);
+            light::removeStep (q, 0);
+            same (q, "Entfernen");
+            moveStepEnd (q, 0, 0.75);
+            near_ (previewWave (q, 0).widths[0], 0.75);
+            moveStepEnd (q, 0, 5.0);
+            expect (previewWave (q, 0).widths[1] > 0.004, "Nachbar verschwindet nicht");
+            auto last = q;
+            moveStepEnd (last, 1, 0.2);
+            expect (last == q, "der letzte Punkt bleibt am Ende");
+            light::removeStep (q, 1); light::removeStep (q, 0);
+            expect (q.steps.size() == 1, "ein Schritt bleibt");
+            // Harte Spruenge bleiben hart
+            q = base;
+            for (auto& s : q.steps) s.transition = 0.0;
+            insertStep (q, 0.2);
+            expect (q.steps[0].transition <= 0.0 && q.steps[1].transition <= 0.0 && q.steps[0].values[0] == 1.0);
+            // Nach Sound: zwischen leise und laut
+            q = base;
+            q.drive = Drive::bass;
+            expectEquals (insertStep (q, 0.5), 1);
+            near_ (q.steps[1].values[0], 0.5);
+            while (q.steps.size() < 32) insertStep (q, 0.5);
+            expectEquals (insertStep (q, 0.5), -1);
+        }
+
         beginTest ("Takt: folgt dem Deck, Takteins bleibt Takteins, laeuft frei weiter");
         ControlRegistry r;
         registerAllControls (r);

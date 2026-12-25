@@ -13,19 +13,19 @@ Name describe (const ControlRegistry& r, const LightManager& m, const juce::Stri
     const auto pick = [] (const juce::String& kind, int i, const juce::String& name) { return Name { kind, name.isNotEmpty() ? name : kind + " " + juce::String (i + 1) }; };
     if (const int i = slotOf (id, "light.group."); i >= 0) return pick ("Gruppe", i, m.getGroup (i).name);
     if (const int i = slotOf (id, "light.preset."); i >= 0) return pick ("Preset", i, m.getPreset (i).name);
-    if (const int i = slotOf (id, "light.phaser."); i >= 0) return pick ("Phaser", i, m.getPhaser (i).name);
+    if (const int i = slotOf (id, "light.phaser."); i >= 0) return pick ("Effekt", i, m.getPhaser (i).name);
     if (const int i = slotOf (id, "light.macro."); i >= 0) return pick ("Macro", i, m.getMacro (i).name);
     if (const int i = slotOf (id, "light.layout."); i >= 0) return pick ("Layout", i, m.getLayout (i).name);
     if (const int i = slotOf (id, "light.exec."); i >= 0)
     {
         const auto what = id.fromLastOccurrenceOf (".", false, false);
         const auto action = what == "go" ? juce::String ("GO") : what == "back" ? T8 ("ZURÜCK") : what == "off" ? juce::String ("AUS") : what == "flash" ? juce::String ("FLASH") : juce::String ("Fader");
-        const auto e = pick ("Executor", i, m.getExecutor (i).name);
+        const auto e = pick ("Abspieler", i, m.getExecutor (i).name);
         return { e.kind, e.name + " " + action };
     }
     static const std::pair<const char*, const char*> shorts[] { { "light.output", "AUSGABE" }, { "light.master", "MASTER" }, { "light.blackout", "BLACKOUT" }, { "light.highlight", "Finden" }, { "light.next", "Nächste Lampe" },
         { "light.prev", "Vorige Lampe" }, { "light.all", "Alle Lampen" }, { "light.reset", "Loslassen" }, { "light.clear", "HANDWERTE LEEREN" }, { "light.store", "SPEICHERN" }, { "light.follow", "FOLGT DER MUSIK" },
-        { "light.bpm", "BPM" }, { "light.tap", "TAP" }, { "light.songs", "LICHT ZUM SONG" }, { "light.speed", "Tempo der Phaser" }, { "video.blackout", "VIDEO BLACKOUT" } };
+        { "light.bpm", "BPM" }, { "light.tap", "TAP" }, { "light.songs", "LICHT ZUM SONG" }, { "light.speed", "Tempo der Lichteffekte" }, { "video.blackout", "VIDEO BLACKOUT" } };
     for (auto& [key, text] : shorts) if (id == key) return { {}, T8 (text) };
     for (int p = 0; p < (int) lightParameters.size(); ++p) if (id == lightParameterId (p)) return { T8 ("Gewählte Lampen"), T8 (lightParameters[(size_t) p].name) };
     const auto* c = r.find (id);
@@ -59,7 +59,7 @@ juce::PopupMenu controlMenu (const ControlRegistry& r, const LightManager& m, bo
     };
     pool ("Gruppe", "group", numLightGroups, [&m] (int i) { return ! m.getGroup (i).ids.empty(); });
     pool ("Preset", "preset", numLightPresets, [&m] (int i) { return ! m.getPreset (i).isEmpty(); });
-    pool ("Phaser", "phaser", numLightPhasers, [&m] (int i) { return ! m.getPhaser (i).isEmpty(); });
+    pool ("Effekte", "phaser", numLightPhasers, [&m] (int i) { return ! m.getPhaser (i).isEmpty(); });
     juce::PopupMenu executors;
     for (int i = 0; i < numLightExecutors; ++i)
     {
@@ -68,7 +68,7 @@ juce::PopupMenu controlMenu (const ControlRegistry& r, const LightManager& m, bo
         const auto& e = m.getExecutor (i);
         executors.addSubMenu (juce::String (i + 1) + "  " + (e.cues.empty() ? juce::String ("leer") : e.name), sub);
     }
-    menu.addSubMenu ("Executor", executors);
+    menu.addSubMenu ("Abspieler", executors);
     if (! macro) pool ("Macro", "macro", numLightMacros, [&m] (int i) { return ! m.getMacro (i).isEmpty(); });
     pool ("Layout wechseln", "layout", numLightLayouts, [] (int) { return true; });
     menu.addSeparator();
