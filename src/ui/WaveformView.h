@@ -16,6 +16,10 @@ struct DeckView
 /** Stand eines Decks, zwischen zwei Audioblöcken hochgerechnet, damit die Wellenform gleichmäßig läuft. */
 DeckView currentView (const DeckEngine::Position&, const Track&);
 
+/** Gilt für alle Wellenformen: Farbe des Decks, Lautstärke (grün, gelb, rot) oder Frequenzen (Bass, Mitten, Höhen). */
+enum class WaveColours { deck, loudness, bands };
+void setWaveColours (WaveColours);
+
 /** Laufende Wellenform mit fester Abspielposition in der Mitte. Ziehen scratcht, Mausrad zoomt. */
 class WaveformView : public juce::Component
 {
@@ -71,6 +75,7 @@ private:
     std::shared_ptr<Track> track;
     juce::Image image;
     int imageBins = -1, lastX = -1;
+    WaveColours imageColours = WaveColours::deck;
     DeckView view;
 };
 }

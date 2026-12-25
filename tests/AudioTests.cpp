@@ -130,7 +130,9 @@ struct DeckTests : juce::UnitTest
         rig.run (480);
         deck.seek (24000.0);
         rig.run (480);
-        cue.set (1.0); rig.run (480); cue.set (0.0); rig.run (480);
+        cue.set (1.0); rig.run (4800);
+        expect (deck.getPosition().frame > 28000.0 && ! play.isOn(), "Setzen und halten spielt sofort");
+        cue.set (0.0); rig.run (480);
         expectEquals (deck.getPosition().cueFrame, 24000.0);
         expectEquals (deck.getPosition().frame, 24000.0);
 

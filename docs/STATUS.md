@@ -45,9 +45,13 @@ Punkte ziehen, Zwischenpunkt per Doppelklick, Überblendungen und Schrittgrenzen
 
 **Nicht geprüft:** Eindruck an der echten Lampe mit der neuen Schlagerkennung, Verzögerung zwischen Ton und Licht (sie wird bei Sound nicht ausgeglichen), Betrieb mit externem Mixer.
 
-## Wellenformen untereinander (1.5.0)
+## Decktasten, Lupe, Wellenfarben (1.5.0)
 
-Leiste über die ganze Breite für zwei bis vier Decks, gemeinsamer Zeitmaßstab und Zoom, abschaltbar (`ui.show.waves`). Geprüft mit Testsongs ohne Soundkarte: Layout in 256 Ansichten von 1024 × 640 bis 3840 × 2160, Pitch, stehendes Deck, Tastenkürzel. **Nicht geprüft:** im echten Set, Rechenlast über längere Zeit.
+Q W E R und A S D F für Cue, Play, Takt vor und zurück; Lupe in den Spalten Titel und Interpret; Farben der Wellenformen nach Deck, Lautstärke oder Frequenzen (`ui.wave.colours`). Automatisch getestet. CUE halten per Tastatur ist vom Benutzer bestätigt. **Nicht von Hand bestätigt:** Halten von CUE, Hot Cues, Loop Roll und Pitch Bend am S4 MK3.
+
+## Ansicht Parallel: Wellenformen untereinander (1.5.0)
+
+Laufende Wellenformen über die ganze Breite statt in den Decks, für zwei bis vier Decks, gemeinsamer Zeitmaßstab und Zoom, abschaltbar (`ui.show.waves`). Die Decks behalten die Übersicht des ganzen Songs. Reicht die Fensterhöhe nicht, zeigt jedes Deck wieder seine eigene Wellenform. Geprüft mit Testsongs ohne Soundkarte: Layout in 256 Ansichten von 1024 × 640 bis 3840 × 2160, Pitch, stehendes Deck, Tastenkürzel. **Nicht geprüft:** im echten Set, Rechenlast über längere Zeit.
 
 ## Phase 12 im Detail
 

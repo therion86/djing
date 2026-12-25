@@ -13,8 +13,10 @@ namespace
 {
 struct InterfacePage : juce::Component
 {
-    InterfacePage (ControlRegistry& registry, const juce::File& f) : file (f)
+    InterfacePage (ControlRegistry& registry, const juce::File& f)
+        : file (f), waves (registry, "ui.wave.colours", { "Deckfarbe", T8 ("Lautstärke (grün, gelb, rot)"), T8 ("Frequenzen (Bass, Mitten, Höhen)") })
     {
+        addAndMakeVisible (waves);
         auto& control = registry.get ("ui.scale");
         for (int percent = 80; percent <= 150; percent += 10)
             scale.addItem (juce::String (percent) + " %", percent);
@@ -31,7 +33,8 @@ struct InterfacePage : juce::Component
     void resized() override
     {
         scale.setBounds (220, 20, 120, 26);
-        openFolder.setBounds (220, 62, 200, 26);
+        waves.setBounds (220, 62, 260, 26);
+        openFolder.setBounds (220, 104, 200, 26);
     }
 
     void paint (juce::Graphics& g) override
@@ -39,14 +42,16 @@ struct InterfacePage : juce::Component
         g.setColour (colours::text);
         g.setFont (uiFont (14.0f));
         g.drawText (T8 ("Größe der Oberfläche"), 20, 20, 190, 26, juce::Justification::centredLeft);
-        g.drawText ("Einstellungen und Logs", 20, 62, 190, 26, juce::Justification::centredLeft);
+        g.drawText ("Farben der Wellenformen", 20, 62, 190, 26, juce::Justification::centredLeft);
+        g.drawText ("Einstellungen und Logs", 20, 104, 190, 26, juce::Justification::centredLeft);
         g.setColour (colours::dimText);
         g.drawFittedText (T8 ("Tastatur:  F11 Vollbild (Esc beendet)  ·  Strg+1 vier Decks  ·  Strg+2 Mixer  ·  Strg+3 Effekte  ·  Strg+4 Bibliothek  ·  Strg+5 Video  ·  Strg+6 Titelanzeige  ·  Strg+7 Videoausgabe"),
-                          getLocalBounds().reduced (20).withTrimmedTop (90).removeFromTop (60), juce::Justification::topLeft, 3);
+                          getLocalBounds().reduced (20).withTrimmedTop (132).removeFromTop (60), juce::Justification::topLeft, 3);
     }
 
     juce::File file;
     juce::ComboBox scale;
+    BoundChoice waves;
     juce::TextButton openFolder { T8 ("Ordner öffnen") };
     ControlRegistry::Subscription subscription;
 };

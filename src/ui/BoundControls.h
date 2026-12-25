@@ -30,7 +30,7 @@ private:
 
     ControlRegistry& registry;
     Control& control;
-    bool litExternally = false, rightClick = false;
+    bool litExternally = false, rightClick = false, pressed = false;
     ControlRegistry::Subscription subscription;
 };
 

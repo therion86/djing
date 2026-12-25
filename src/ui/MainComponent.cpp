@@ -69,6 +69,9 @@ MainComponent::MainComponent (ControlRegistry& r, SettingsManager& s, AudioServi
     bind ("ui.show.waves", layout.waves);
     bind ("ui.show.library", layout.library);
     bind ("ui.show.video", layout.video);
+    const auto colourWaves = [this] (double v) { setWaveColours ((WaveColours) juce::roundToInt (v)); repaint(); };
+    colourWaves (registry.get ("ui.wave.colours").get());
+    subscriptions.push_back (registry.subscribe ("ui.wave.colours", colourWaves));
     waves.setFourDecks (layout.fourDecks);
     mixer.setFourDecks (layout.fourDecks);
     effects.setFourDecks (layout.fourDecks);
@@ -131,7 +134,10 @@ void MainComponent::resized()
     showBounds (lowerSplitter, l.lowerSplitter);
     showBounds (videoSplitter, l.videoSplitter);
     for (size_t d = 0; d < decks.size(); ++d)
+    {
+        decks[d]->setParallel (! l.waves.isEmpty());
         showBounds (*decks[d], l.decks[d]);
+    }
 }
 
 void MainComponent::updateDisplays()
@@ -145,7 +151,7 @@ void MainComponent::updateDisplays()
 
 void MainComponent::paint (juce::Graphics& g) { g.fillAll (colours::background); }
 
-/** Q W E: Play, Cue, Sync für Deck A, A S D für Deck B. Umschalt+Pfeil lädt den gewählten Song. Textfelder bekommen ihre Tasten vorher. */
+/** Q W E R: Cue, Play, Takt vor, Takt zurück für Deck A, A S D F für Deck B. Umschalt+Pfeil lädt den gewählten Song. Textfelder bekommen ihre Tasten vorher. */
 bool MainComponent::deckKey (const juce::KeyPress& key)
 {
     if (library.isVisible())
@@ -155,7 +161,7 @@ bool MainComponent::deckKey (const juce::KeyPress& key)
                 library.loadSelected (deck);
                 return true;
             }
-    static constexpr struct { char key; int deck; const char* id; } keys[] { { 'q', 0, "play" }, { 'w', 0, "cue" }, { 'e', 0, "sync" }, { 'a', 1, "play" }, { 's', 1, "cue" }, { 'd', 1, "sync" } };
+    static constexpr struct { char key; int deck; const char* id; } keys[] { { 'q', 0, "cue" }, { 'w', 0, "play" }, { 'e', 0, "bar.forward" }, { 'r', 0, "bar.back" }, { 'a', 1, "cue" }, { 's', 1, "play" }, { 'd', 1, "bar.forward" }, { 'f', 1, "bar.back" } };
     for (auto& k : keys)
         if (key == juce::KeyPress (k.key))
         {

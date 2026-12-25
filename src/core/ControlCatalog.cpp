@@ -36,6 +36,8 @@ void registerAllControls (ControlRegistry& r)
         deck ("loop.roll", "Loop Roll", K::trigger, 3);
         deck ("jump.back", "Beat Jump zurück", K::trigger, 3);
         deck ("jump.forward", "Beat Jump vor", K::trigger, 3);
+        deck ("bar.back", "Einen Takt zurück", K::trigger, 13);
+        deck ("bar.forward", "Einen Takt vor", K::trigger, 13);
         deck ("jog", "Jogwheel", K::continuous, 4);
         deck ("jog.touch", "Jogwheel berührt", K::trigger, 4);
         deck ("load", "Ausgewählten Track laden", K::trigger, 4);
@@ -182,11 +184,12 @@ void registerAllControls (ControlRegistry& r)
     add ("ui.fourdecks", "4 Decks anzeigen", K::toggle, 1);
     add ("ui.show.mixer", "Mixer anzeigen", K::toggle, 1, 0.0, 1.0, 1.0);
     add ("ui.show.effects", "Effekte anzeigen", K::toggle, 1, 0.0, 1.0, 1.0);
-    add ("ui.show.waves", "Wellenformen der Decks untereinander anzeigen", K::toggle, 13, 0.0, 1.0, 1.0);
+    add ("ui.show.waves", "Wellenformen der Decks parallel untereinander anzeigen", K::toggle, 13, 0.0, 1.0, 1.0);
     add ("ui.show.library", "Bibliothek anzeigen", K::toggle, 1, 0.0, 1.0, 1.0);
     add ("ui.show.video", "Video-Sektion anzeigen", K::toggle, 1);
     add ("ui.show.light", "Lichtfenster anzeigen", K::toggle, 9);
     add ("ui.fullscreen", "Vollbild", K::toggle, 1);
+    add ("ui.wave.colours", "Farben der Wellenformen", K::stepped, 13, 0.0, 2.0, 0.0);
     add ("ui.scale", "Skalierung der Bedienelemente", K::continuous, 1, 0.8, 1.5, 1.0);
 }
 }

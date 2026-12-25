@@ -212,6 +212,12 @@ struct DjFunctionTests : juce::UnitTest
             const double a = d.getPosition().frame;
             press (r, "deck.1.jump.forward");       // 4 Beats
             expectWithinAbsoluteError (d.getPosition().frame, a + 96000.0 + 128.0, 1.0);
+            r.c ("deck.1.loop.size").set (5.0);     // Takttasten haengen nicht an der Loop-Laenge
+            press (r, "deck.1.bar.back");
+            expectWithinAbsoluteError (d.getPosition().frame, a + 2.0 * 128.0, 1.0);
+            press (r, "deck.1.bar.forward");
+            expectWithinAbsoluteError (d.getPosition().frame, a + 96000.0 + 3.0 * 128.0, 1.0);
+            r.c ("deck.1.loop.size").set (7.0);
             r.c ("deck.1.play").set (0.0); r.run (128);
             r.c ("deck.1.hotcue.1").set (1.0); r.run (4800);
             expect (d.getPosition().frame > 28000.0 && ! r.c ("deck.1.play").isOn(), "Halten spielt vor");

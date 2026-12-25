@@ -105,6 +105,14 @@ BoundButton& DeckPanel::addButton (std::vector<std::unique_ptr<BoundButton>>& ro
     return b;
 }
 
+void DeckPanel::setParallel (bool on)
+{
+    if (std::exchange (parallel, on) == on) return;
+    if (hasEngine()) waveform->setVisible (! on);
+    resized();
+    repaint();
+}
+
 void DeckPanel::resized()
 {
     auto area = getLocalBounds().reduced (6);
@@ -131,12 +139,12 @@ void DeckPanel::resized()
         area.removeFromBottom (3);
     }
 
-    const auto top = area.removeFromTop (compact ? 10 : 28);
+    const auto top = parallel ? area : area.removeFromTop (compact ? 10 : 28);
     area.removeFromTop (3);
     if (hasEngine())
     {
         overview->setBounds (top);
-        waveform->setBounds (area);
+        if (! parallel) waveform->setBounds (area);
     }
 }
 
@@ -234,7 +242,7 @@ void DeckPanel::update()
     {
         const auto view = currentView (p, *track);
         const double frame = view.frame;
-        waveform->update (view);
+        if (! parallel) waveform->update (view);
         overview->update (view);
         newArtist = track->artist;
         if (const double bpm = track->meta.bpm.load(); bpm > 0.0)

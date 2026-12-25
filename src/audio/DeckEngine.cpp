@@ -13,6 +13,7 @@ DeckEngine::DeckEngine (ControlRegistry& r, int d, const dsp::SincTables& t)
       cue (r.get (deckId (d, "cue"))), loopIn (r.get (deckId (d, "loop.in"))), loopOut (r.get (deckId (d, "loop.out"))),
       loopHalf (r.get (deckId (d, "loop.half"))), loopDouble (r.get (deckId (d, "loop.double"))), loopRoll (r.get (deckId (d, "loop.roll"))),
       jumpBack (r.get (deckId (d, "jump.back"))), jumpForward (r.get (deckId (d, "jump.forward"))),
+      barBack (r.get (deckId (d, "bar.back"))), barForward (r.get (deckId (d, "bar.forward"))),
       tables (t), table (&t.forRatio (1.0)), stretcher (std::make_unique<KeyLock>())
 {
     for (int i = 0; i < numHotCues; ++i)
@@ -58,7 +59,7 @@ void DeckEngine::prepare (double sr)
 
 void DeckEngine::discardButtons() noexcept
 {
-    for (auto* b : { &cue, &loopIn, &loopOut, &loopHalf, &loopDouble, &loopRoll, &jumpBack, &jumpForward })
+    for (auto* b : { &cue, &loopIn, &loopOut, &loopHalf, &loopDouble, &loopRoll, &jumpBack, &jumpForward, &barBack, &barForward })
         b->pressed();
     for (auto& h : hotCues)
         h->pressed();
@@ -259,10 +260,12 @@ void DeckEngine::handleLoops() noexcept
         clearLoop();
     }
 
-    const int jump = (jumpForward.pressed() ? 1 : 0) - (jumpBack.pressed() ? 1 : 0);
-    if (jump != 0)
+    // Beat Jump springt um die Loop-Länge, die Takttasten immer um vier Beats.
+    const auto direction = [] (Button& forward, Button& back) { return (forward.pressed() ? 1 : 0) - (back.pressed() ? 1 : 0); };
+    const double jump = direction (jumpForward, jumpBack) * length + direction (barForward, barBack) * 4.0 * framesPerBeat();
+    if (std::abs (jump) > 0.0)
     {
-        const double target = juce::jmax (0.0, main.pos + jump * length);
+        const double target = juce::jmax (0.0, main.pos + jump);
         if (loopActive)
         {
             const double moved = target - main.pos;
@@ -351,16 +354,16 @@ void DeckEngine::beginBlock() noexcept
             setRunning (false);
             main.pos = cuePoint;
         }
-        else if (std::abs (main.pos - cuePoint) < 1.0)
-        {
-            previewKey = &cue.control;      // Vorhören, solange die Taste gehalten wird
-            previewReturn = cuePoint;
-        }
         else
         {
-            cuePoint = main.pos = snapped (std::floor (main.pos));
-            track->meta.cue.store (cuePoint / track->sampleRate);
-            track->meta.changed();
+            if (std::abs (main.pos - cuePoint) >= 1.0)
+            {
+                cuePoint = main.pos = snapped (std::floor (main.pos));
+                track->meta.cue.store (cuePoint / track->sampleRate);
+                track->meta.changed();
+            }
+            previewKey = &cue.control;      // Vorhören, solange die Taste gehalten wird; Loslassen kehrt zum Cue-Punkt zurück
+            previewReturn = cuePoint;
         }
     }
 

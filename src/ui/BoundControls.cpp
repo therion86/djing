@@ -65,8 +65,12 @@ void BoundButton::mouseDown (const juce::MouseEvent& e)
 
 void BoundButton::buttonStateChanged()
 {
-    if (control.spec.kind == ControlKind::trigger && isEnabled())
-        control.set (isDown() ? 1.0 : 0.0);
+    // Wird auch beim Aufleuchten gerufen. Nur die eigene Maustaste zählt, sonst ließe der Button gehaltene Tasten und Controller los.
+    if (control.spec.kind == ControlKind::trigger && isEnabled() && isDown() != pressed)
+    {
+        pressed = isDown();
+        control.set (pressed ? 1.0 : 0.0);
+    }
 }
 
 void BoundButton::paintButton (juce::Graphics& g, bool over, bool down)

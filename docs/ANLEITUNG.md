@@ -3,7 +3,7 @@
 ## Bedienung
 
 - **Laden:** Audiodatei auf ein Deck ziehen oder auf den Titel klicken (MP3, M4A/AAC, WAV, AIFF, FLAC, OGG, WMA). Laufende Decks sind gesperrt.
-- **Cue:** Im Stand setzt CUE den Cue-Punkt. Am Cue-Punkt spielt Halten vor. Während der Wiedergabe springt CUE zurück und stoppt.
+- **Cue:** Im Stand setzt CUE den Cue-Punkt an der aktuellen Stelle. Solange du hältst, läuft der Song, beim Loslassen springt er zum Cue-Punkt zurück. Ohne gesetzten Cue ist das der Songanfang. Während der Wiedergabe springt CUE zurück und stoppt.
 - **Wellenform:** Ziehen scratcht, Mausrad zoomt. Klick in die Übersicht springt.
 - **Hot Cues 1–8:** leer = setzen, belegt = springen, Rechtsklick = löschen.
 - **Loops:** Die Zahl zeigt die Länge in Beats und schaltet den Loop, `/2` und `x2` ändern sie. ROLL gilt nur solange gehalten. `<<` und `>>` springen um diese Länge.
@@ -12,11 +12,13 @@
 - **GRID** (oder Klick auf BPM): Tempo eingeben oder tippen, Beatgrid verschieben, Takt-Eins setzen, neu analysieren.
 - **Effekte:** Effekt wählen, Deck zuweisen (A bis D), ON.
 - **Bibliothek:** Dateien oder Ordner hineinziehen oder *Importieren*. Doppelklick lädt auf ein freies Deck, Zeilen lassen sich auf Decks, Playlists und Favoriten ziehen, Rechtsklick zeigt alles Weitere. Djing liest Musikdateien nur, Cues, Grid, Tags und Kommentare stehen in der eigenen Datenbank.
+- **Farben der Wellenformen:** *Einstellungen → Oberfläche*: Deckfarbe, Lautstärke (leise grün, lauter gelb, laut rot) oder Frequenzen (Bass rot, Mitten grün, Höhen hellblau).
+- **Schnell suchen:** Fährst du mit der Maus über Titel oder Interpret, erscheint rechts in der Spalte eine Lupe. Ein Klick darauf sucht in allen Tracks danach. Beim Titel zählt der Teil vor der Klammer, so findest du auch Remixe. Esc im Suchfeld zeigt wieder alles.
 - **Regler:** Doppelklick setzt auf den Standardwert.
 - **Beenden:** Läuft noch Musik, fragt Djing nach. Solange ein Deck spielt, geht der PC nicht in den Ruhezustand.
 - **Nach einem Absturz oder Stromausfall:** Beim nächsten Start liegen die Tracks pausiert an der alten Stelle.
 - **Soundkarte:** *Einstellungen → Audio*. Kopfhörer-Cue braucht ein Gerät mit mindestens vier Ausgängen. *Mixing* schaltet zwischen Internal (Djing mischt) und External (jedes Deck auf einen eigenen Ausgang für einen DJ-Mixer). Einen Namen unter *Audio-Setup* eintippen und speichern, um mehrere Aufbauten zu verwalten.
-- **Übergänge sehen:** *Wellen* (Strg+0) zeigt die Wellenformen der Decks direkt untereinander, bei vier Decks auch C und D, sobald ein Track geladen ist. Alle laufen im selben Zeitmaßstab, Pitch eingerechnet: Liegen die Striche übereinander, liegen die Beats übereinander. Ziehen scratcht, das Mausrad zoomt alle gemeinsam. Stehende Decks sind abgedunkelt. In sehr niedrigen Fenstern entfällt die Leiste.
+- **Übergänge sehen:** *Parallel* (Strg+0) legt die laufenden Wellenformen über die ganze Breite direkt untereinander, bei vier Decks auch C und D, sobald ein Track geladen ist. In den Decks bleibt die Übersicht des ganzen Songs. Alle laufen im selben Zeitmaßstab, Pitch eingerechnet: Liegen die Striche übereinander, liegen die Beats übereinander. Ziehen scratcht, das Mausrad zoomt alle gemeinsam. Stehende Decks sind abgedunkelt. Höher werden die Wellen, wenn du die Bibliothek an ihrer Oberkante kleiner ziehst. In sehr niedrigen Fenstern zeigt jedes Deck seine eigene.
 - **Vier Decks:** *4 Decks* oder Strg+1. Die kleine Taste neben CUE im Mixer legt die Crossfader-Seite fest: `< X` links, `X >` rechts, `-` nicht am Crossfader.
 - **Musikordner:** *Einstellungen → Bibliothek* oder *Importieren → Musikordner hinzufügen*. Djing prüft sie bei jedem Start auf Änderungen.
 - **Controller:** Anstecken genügt. *Einstellungen → MIDI & Controller* zeigt Geräte und Belegung, dort lässt sich jede Zuordnung ändern, exportieren und importieren.
@@ -25,7 +27,7 @@
 - **Traktor Kontrol S4 MK3:** Traktor vorher schließen. Die Decktasten schalten links zwischen A und C, rechts zwischen B und D um.
   - Pad-Modi: *Hotcue* = Hot Cues (Shift löscht), *Record* = Loop In, Loop Out, Loop an, Roll, halbieren, verdoppeln, Sprung zurück und vor, *Samples* = Videoclips (links Layer 1, rechts Layer 2), *Mute* = Licht (links Abspieler Go, mit Shift aus; rechts Flash, mit Shift Effekt 1 bis 8).
   - Drehgeber: Move springt um die Loop-Länge, gedrückt = Roll. Loop stellt die Loop-Länge, gedrückt = Loop an/aus. Browser blättert (mit Shift in Zehnerschritten), gedrückt = laden, nur auf ein stehendes Deck.
-  - Shift + Sync = Key Lock, Flux = Slip, Master = Titel anzeigen, View = Wellenformen, Playlist = Bibliothek.
+  - Shift + Sync = Key Lock, Flux = Slip, Master = Titel anzeigen, View = parallele Wellenformen, Playlist = Bibliothek.
   - Effekte: Haupttaste = ein/aus, Taste 1 und 2 = voriger und nächster Effekt, die Regler sind Dry/Wet und drei Parameter.
   - Master-, Booth- und Kopfhörerregler wirken direkt in der Soundkarte des Geräts. Jogwheel-Motoren und Displays nutzt Djing nicht.
 - **Titelanzeige:** *Einstellungen → Titelanzeige*: Bildschirm und Hintergrund (Bild oder Video) wählen, dann oben *Titelanzeige* einschalten. Sie zeigt Interpret und Titel des hörbaren Tracks. Doppelklick auf die Anzeige schließt sie. Die Taste **TITEL** am Deck legt dessen Track von Hand fest, bis er stoppt oder ausgeblendet ist; nochmals drücken schaltet zurück auf Automatik.
@@ -174,12 +176,13 @@ Seite *Macros*: Platz wählen, mit **+ Schritt ...** Funktionen anhängen, z. B.
 
 | Taste | Deck A | Deck B |
 |---|---|---|
-| Play / Pause | Q | A |
-| Cue (halten) | W | S |
-| Sync | E | D |
+| Cue (halten = vorhören, wie die Cue-Taste) | Q | A |
+| Play / Pause | W | S |
+| Einen Takt vor (4 Beats) | E | D |
+| Einen Takt zurück | R | F |
 | Gewählten Song der Bibliothek laden | Umschalt+← | Umschalt+→ |
 
 Ein laufendes Deck wird per Tastatur nicht überladen. Die Tasten gelten im Hauptfenster, nicht beim Tippen in ein Textfeld.
 
-F11 Vollbild · Esc Lernmodus/Vollbild beenden · Strg+0 Wellenformen untereinander · Strg+1 vier Decks · Strg+2 Mixer · Strg+3 Effekte · Strg+4 Bibliothek · Strg+5 Video · Strg+6 Titelanzeige · Strg+7 Videoausgabe · Strg+8 Licht · Strg+9 Licht-Blackout · Strg+F Suche
+F11 Vollbild · Esc Lernmodus/Vollbild beenden · Strg+0 parallele Wellenformen · Strg+1 vier Decks · Strg+2 Mixer · Strg+3 Effekte · Strg+4 Bibliothek · Strg+5 Video · Strg+6 Titelanzeige · Strg+7 Videoausgabe · Strg+8 Licht · Strg+9 Licht-Blackout · Strg+F Suche
 

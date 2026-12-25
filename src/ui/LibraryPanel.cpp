@@ -121,6 +121,8 @@ struct LibraryPanel::Sidebar : juce::ListBox, juce::ListBoxModel, juce::DragAndD
     int dropRow = -1;
 };
 
+static constexpr int lensWidth = 24;        // Klickfläche der Lupe in Titel und Interpret
+
 //==============================================================================
 LibraryPanel::LibraryPanel (ControlRegistry& r, AudioServices& a, SettingsManager& s) : registry (r), audio (a), library (a.library), settings (s)
 {
@@ -166,6 +168,7 @@ LibraryPanel::LibraryPanel (ControlRegistry& r, AudioServices& a, SettingsManage
     table.setHeaderHeight (24);
     table.setRowHeight (24);
     table.setMultipleSelectionEnabled (true);
+    table.addMouseListener (this, true);
     sidebar = std::make_unique<Sidebar> (*this);
     for (auto* c : std::initializer_list<juce::Component*> { &search, &importButton, &status, &table, sidebar.get() })
         addAndMakeVisible (c);
@@ -190,6 +193,7 @@ LibraryPanel::LibraryPanel (ControlRegistry& r, AudioServices& a, SettingsManage
 
 LibraryPanel::~LibraryPanel()
 {
+    table.removeMouseListener (this);
     library.removeChangeListener (this);
     settings.set ("library.columns", table.getHeader().toString());
 }
@@ -386,13 +390,63 @@ void LibraryPanel::paintCell (juce::Graphics& g, int row, int column, int w, int
     g.setColour (t->missing ? juce::Colour (0xffe06666) : column == (int) Column::title ? colours::text : colours::text.withAlpha (0.75f));
     g.setFont (uiFont (14.0f));
     const bool number = column == (int) Column::bpm || column == (int) Column::duration || column == (int) Column::plays;
-    g.drawText ((t->missing && column == (int) Column::title ? "[fehlt] " : "") + cellText (*t, (Column) column), 5, 0, w - 10, h,
+    const bool lens = row == hoverRow && column == hoverColumn && lensText (row, column).isNotEmpty();
+    g.drawText ((t->missing && column == (int) Column::title ? "[fehlt] " : "") + cellText (*t, (Column) column), 5, 0, w - (lens ? lensWidth + 5 : 10), h,
                 number ? juce::Justification::centredRight : juce::Justification::centredLeft, true);
+    if (lens)
+    {
+        const juce::Point<float> centre ((float) w - lensWidth * 0.5f - 1.0f, (float) h * 0.5f - 1.0f);
+        g.setColour (hoverLens ? colours::accent : colours::dimText);
+        g.drawEllipse (juce::Rectangle<float> (9.0f, 9.0f).withCentre (centre), 1.6f);
+        g.drawLine ({ centre.translated (3.4f, 3.4f), centre.translated (7.0f, 7.0f) }, 2.0f);
+    }
+}
+
+juce::String LibraryPanel::lensText (int row, int column) const
+{
+    auto* t = row >= 0 && row < (int) rows.size() ? library.find (rows[(size_t) row]) : nullptr;
+    if (t == nullptr || (column != (int) Column::title && column != (int) Column::artist))
+        return {};
+    auto text = cellText (*t, (Column) column).removeCharacters ("\"").trim();
+    // Beim Titel zählt der Teil vor der Klammer, damit auch Remixe und andere Fassungen erscheinen.
+    if (column == (int) Column::title)
+        if (const auto name = text.initialSectionNotContaining ("([").trim(); name.isNotEmpty())
+            text = name;
+    return text;
+}
+
+bool LibraryPanel::isOnLens (int row, int column, const juce::MouseEvent& e) const
+{
+    auto& header = table.getHeader();
+    const auto cell = header.getColumnPosition (header.getIndexOfColumnId (column, true));
+    const int x = e.getEventRelativeTo (&header).x;
+    return x >= cell.getRight() - lensWidth && x < cell.getRight() && lensText (row, column).isNotEmpty();
+}
+
+void LibraryPanel::setHover (int row, int column, bool onLens)
+{
+    if (row == hoverRow && column == hoverColumn && onLens == hoverLens)
+        return;
+    const int before = std::exchange (hoverRow, row);
+    hoverColumn = column;
+    hoverLens = onLens;
+    for (int r : { before, row })
+        if (r >= 0) table.repaintRow (r);
+}
+
+void LibraryPanel::mouseMove (const juce::MouseEvent& e)
+{
+    const auto p = e.getEventRelativeTo (&table).getPosition();
+    const int row = table.getRowContainingPosition (p.x, p.y);
+    const int column = row < 0 ? 0 : table.getHeader().getColumnIdAtX (e.getEventRelativeTo (&table.getHeader()).x);
+    setHover (row, column, row >= 0 && isOnLens (row, column, e));
 }
 
 juce::String LibraryPanel::getCellTooltip (int row, int column)
 {
     auto* t = row < (int) rows.size() ? library.find (rows[(size_t) row]) : nullptr;
+    if (t != nullptr && hoverLens && row == hoverRow && column == hoverColumn)
+        return T8 ("Alle Tracks durchsuchen: ") + lensText (row, column);
     return t == nullptr ? juce::String() : column == (int) Column::title ? t->path : cellText (*t, (Column) column);
 }
 
@@ -439,9 +493,9 @@ void LibraryPanel::loadToFreeDeck (int row)
         library.onMessage ("Kein freies Deck - zum Laden erst eines anhalten.");
 }
 
-void LibraryPanel::cellDoubleClicked (int row, int column, const juce::MouseEvent&)
+void LibraryPanel::cellDoubleClicked (int row, int column, const juce::MouseEvent& e)
 {
-    if (column != (int) Column::favorite)
+    if (column != (int) Column::favorite && ! isOnLens (row, column, e))     // ein Doppelklick auf die Lupe lädt nichts
         loadToFreeDeck (row);
 }
 
@@ -451,6 +505,12 @@ void LibraryPanel::cellClicked (int row, int column, const juce::MouseEvent& e)
         return;
     if (e.mods.isPopupMenu())
         showTrackMenu();
+    else if (isOnLens (row, column, e))
+    {
+        search.setText (lensText (row, column), juce::dontSendNotification);
+        if (view == View::all) refresh();
+        else show (View::all);
+    }
     else if (column == (int) Column::favorite)
         if (auto* t = library.find (rows[(size_t) row]))
             library.setFavorite (t->stored.id, ! t->favorite);

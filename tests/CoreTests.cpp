@@ -56,7 +56,7 @@ struct RegistryTests : juce::UnitTest
 
         beginTest ("Nichts gilt ohne ausfuehrendes Modul als fertig");
         for (auto& c : r.all()) expect (! c->isImplemented());
-        expectEquals (r.markImplemented ("ui.*"), 9);
+        expectEquals (r.markImplemented ("ui.*"), 10);
         expect (! r.get ("deck.1.play").isImplemented());
 
         beginTest ("Doppelte und unbekannte IDs werden abgelehnt");
@@ -139,7 +139,9 @@ struct LayoutTests : juce::UnitTest
                         }
 
                     expect (l.waves.isEmpty() || s.waves);
-                    if (size.y >= 1080 && size.x >= 1920) expect (l.waves.isEmpty() != s.waves);
+                    if (size.y >= 768) expect (l.waves.isEmpty() != s.waves);
+                    expect (l.waves.isEmpty() || l.waves.getHeight() >= 34 * (s.fourDecks ? 4 : 2));
+                    if (size.y == 1080 && lower == 300 && s.waves && ! s.fourDecks) expect (l.waves.getHeight() >= 220, "parallele Wellen zu flach: " + l.waves.toString());
                     expect (l.library.isEmpty() != s.library && l.video.isEmpty() != s.video);
                     for (int d = 0; d < (s.fourDecks ? 4 : 2); ++d)
                         expect (l.decks[(size_t) d].getWidth() >= 240 && l.decks[(size_t) d].getHeight() >= 160,

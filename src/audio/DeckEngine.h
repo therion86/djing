@@ -92,7 +92,7 @@ private:
     double snapped (double frame) const noexcept { return quantizing() ? juce::jmax (0.0, frameOfBeat (std::round (beatAt (frame)))) : frame; }
 
     Control &play, &sync, &keylock, &quantize, &slip, &pitch, &range, &bendDown, &bendUp, &loopActiveControl, &loopSize;
-    Button cue, loopIn, loopOut, loopHalf, loopDouble, loopRoll, jumpBack, jumpForward;
+    Button cue, loopIn, loopOut, loopHalf, loopDouble, loopRoll, jumpBack, jumpForward, barBack, barForward;
     std::array<std::unique_ptr<Button>, 8> hotCues;
 
     const dsp::SincTables& tables;

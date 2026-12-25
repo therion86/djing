@@ -24,6 +24,8 @@ public:
 
     /** Holt Track und Position; wird einmal pro Bildaufbau aufgerufen. */
     void update();
+    /** Die laufende Wellenform steht in der parallelen Ansicht; hier bleibt die Übersicht des ganzen Songs. */
+    void setParallel (bool);
 
 private:
     BoundButton& addButton (std::vector<std::unique_ptr<BoundButton>>& row, const juce::String& id, const juce::String& text);
@@ -45,7 +47,7 @@ private:
     std::unique_ptr<juce::FileChooser> chooser;
     juce::String elapsed { "--:--" }, remaining { "--:--" }, title, artist, bpmText { "---.--" }, pitchText { "+0.0%" }, key { "--" };
     juce::Image cover;
-    bool isMaster = false;
+    bool isMaster = false, parallel = false;
     bool dropHighlight = false;
     std::vector<std::unique_ptr<BoundButton>> transport, loops, hotCues;
     BoundSlider pitch;

@@ -5,15 +5,29 @@ namespace dj
 {
 namespace
 {
-/** Drei übereinanderliegende Bänder: Bass dunkel und breit, Höhen hell und innen. */
+WaveColours waveColours = WaveColours::deck;      // nur im UI-Thread
+
+/** Übereinanderliegende Bänder: Bass breit, Höhen innen. Bei Lautstärke statt der Bänder drei Stufen wie an einer Pegelanzeige. */
 struct BandPainter
 {
     explicit BandPainter (juce::Colour c)
-        : fill { c.withMultipliedBrightness (0.55f), c, juce::Colours::white.withAlpha (0.85f) } {}
+    {
+        if (waveColours == WaveColours::loudness)
+            fill = { juce::Colour (0xffe5382e), juce::Colour (0xfff2c12e), juce::Colour (0xff35c46a) };
+        else if (waveColours == WaveColours::bands)
+            fill = { juce::Colour (0xffd8372f), juce::Colour (0xff3fbf5c), juce::Colour (0xff7fc4ff) };
+        else
+            fill = { c.withMultipliedBrightness (0.55f), c, juce::Colours::white.withAlpha (0.85f) };
+    }
 
     void add (float x, float width, float centre, float half, WaveBin b)
     {
-        const float values[] { (float) juce::jmax (b.low, (std::uint8_t) (b.peak / 2)), b.mid * 0.8f, b.high * 0.7f };
+        std::array<float, 3> values { (float) juce::jmax (b.low, (std::uint8_t) (b.peak / 2)), b.mid * 0.8f, b.high * 0.7f };
+        if (waveColours == WaveColours::loudness)
+        {
+            const float level = juce::jmax (values[0], values[1], values[2]);
+            values = { level, juce::jmin (level, 0.8f * 255.0f), juce::jmin (level, 0.5f * 255.0f) };
+        }
         for (size_t i = 0; i < 3; ++i)
             if (const float h = half * values[i] / 255.0f; h > 0.3f)
                 rects[i].addWithoutMerging ({ x, centre - h, width, h * 2.0f });
@@ -28,7 +42,7 @@ struct BandPainter
         }
     }
 
-    juce::Colour fill[3];
+    std::array<juce::Colour, 3> fill;
     juce::RectangleList<float> rects[3];
 };
 
@@ -43,6 +57,8 @@ WaveBin maxOf (const Track& t, int from, int to)
     return m;
 }
 }
+
+void setWaveColours (WaveColours c) { waveColours = c; }
 
 DeckView currentView (const DeckEngine::Position& p, const Track& t)
 {
@@ -234,11 +250,12 @@ void OverviewView::renderImage (float scale)
 {
     const int w = juce::jmax (1, juce::roundToInt ((float) getWidth() * scale)), h = juce::jmax (1, juce::roundToInt ((float) getHeight() * scale));
     const int ready = track->binsReady();
-    if (image.getWidth() == w && image.getHeight() == h
+    if (image.getWidth() == w && image.getHeight() == h && imageColours == waveColours
         && (ready == imageBins || (! track->isComplete() && imageBins > 0 && ready - imageBins < 60 * Track::binsPerSecond / 4)))
         return;
 
     imageBins = ready;
+    imageColours = waveColours;
     image = juce::Image (juce::Image::RGB, w, h, false);
     juce::Graphics g (image);
     g.fillAll (colours::sunken);

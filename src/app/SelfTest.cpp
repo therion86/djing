@@ -142,6 +142,8 @@ static T* findChild (juce::Component& parent, const std::function<bool (T&)>& ma
     return nullptr;
 }
 
+static bool savePng (juce::Component&, const juce::File&);
+
 static juce::MouseEvent mouseAt (juce::Component& c, juce::Point<float> p, juce::Point<float> down, int modifiers = juce::ModifierKeys::leftButtonModifier)
 {
     const auto now = juce::Time::getCurrentTime();
@@ -236,6 +238,27 @@ static void checkInteraction (AppContext& app, MainComponent& main, juce::String
     search->clear();
     search->onTextChange();
     expect (model->getNumRows() == all, "Leere Suche zeigt nicht alles");
+
+    // Lupe: erscheint unter der Maus, ein Klick sucht, ein Doppelklick lädt nichts
+    for (const auto column : { MusicLibrary::Column::title, MusicLibrary::Column::artist })
+    {
+        auto& header = table->getHeader();
+        const auto cell = header.getColumnPosition (header.getIndexOfColumnId ((int) column, true));
+        const auto spot = juce::Point<int> (cell.getRight() - 8, table->getRowPosition (0, true).getCentreY()).toFloat();
+        const auto wanted = model->getCellTooltip (0, (int) MusicLibrary::Column::artist);
+        table->getParentComponent()->mouseMove (mouseAt (*table, spot, spot));
+        expect (model->getCellTooltip (0, (int) column).startsWith ("Alle Tracks durchsuchen"), "Lupe erscheint nicht");
+        if (column == MusicLibrary::Column::artist) savePng (main, app.settings.getFile().getSiblingFile ("ui-lupe.png"));
+        const auto deck = app.loader.getTrack (1);
+        model->cellDoubleClicked (0, (int) column, mouseAt (*table, spot, spot));
+        expect (app.loader.getTrack (1) == deck, "Doppelklick auf die Lupe laedt einen Song");
+        model->cellClicked (0, (int) column, mouseAt (*table, spot, spot));
+        expect (search->getText().isNotEmpty() && (column != MusicLibrary::Column::artist || search->getText() == wanted), "Lupe sucht nicht");
+        expect (model->getNumRows() == (column == MusicLibrary::Column::title ? 1 : all), "Lupe findet die falschen Songs");
+        search->clear();
+        search->onTextChange();
+    }
+    table->getParentComponent()->mouseExit (mouseAt (*table, p, p));
 
     juce::SparseSet<int> rows;
     for (int i = 0; i < all; ++i)
@@ -956,17 +979,25 @@ int runUiSelfTest (AppContext& app, const juce::File& dir)
         runEngine (app, 20);
         // Decktasten: nur A und B, je Druck einmal
         pumpMessages (60);
-        for (const auto& [key, id] : { std::pair { 'q', "play" }, { 'e', "sync" } })
+        for (const auto& [key, deck] : { std::pair { 'w', 0 }, { 's', 1 } })
         {
-            auto& a = r.get (deckId (0, id));
-            auto& b = r.get (deckId (1, id));
+            auto& a = r.get (deckId (deck, "play"));
+            auto& b = r.get (deckId (1 - deck, "play"));
             const bool wasA = a.isOn(), wasB = b.isOn();
             const bool used = main.keyPressed (juce::KeyPress (key)) && main.keyPressed (juce::KeyPress (key));     // zweites Mal = Tastenwiederholung
             if (! used || a.isOn() == wasA || b.isOn() != wasB) errors.add (juce::String ("Decktaste ") + key);
             a.set (wasA ? 1.0 : 0.0);
         }
-        const auto cues = r.get (deckId (1, "cue")).pressCount();
-        if (! main.keyPressed (juce::KeyPress ('s')) || r.get (deckId (1, "cue")).pressCount() != cues + 1) errors.add ("Decktaste s");
+        for (const auto& [key, deck, id] : { std::tuple { 'q', 0, "cue" }, { 'a', 1, "cue" }, { 'e', 0, "bar.forward" }, { 'r', 0, "bar.back" }, { 'd', 1, "bar.forward" }, { 'f', 1, "bar.back" } })
+        {
+            auto& c = r.get (deckId (deck, id));
+            const auto count = c.pressCount();
+            if (! main.keyPressed (juce::KeyPress (key)) || c.pressCount() != count + 1 || ! c.isOn()) errors.add (juce::String ("Decktaste ") + key);
+            r.dispatchChanges();                // der Button leuchtet auf und darf die gehaltene Taste nicht loslassen
+            if (! c.isOn()) errors.add (juce::String ("Decktaste wird nicht gehalten: ") + key);
+            c.set (0.0);
+            r.dispatchChanges();
+        }
         if (! main.keyPressed (juce::KeyPress (juce::KeyPress::leftKey, juce::ModifierKeys::shiftModifier, 0)) && r.get ("ui.show.library").isOn()) errors.add ("Umschalt+Links");
         if (main.keyPressed (juce::KeyPress ('q', juce::ModifierKeys::ctrlModifier, 0))) errors.add ("Strg+Q wirkt wie Q");
         if (! main.keyPressed (juce::KeyPress ('0', juce::ModifierKeys::ctrlModifier, 0)) || r.get ("ui.show.waves").isOn())
@@ -980,6 +1011,14 @@ int runUiSelfTest (AppContext& app, const juce::File& dir)
             errors.add ("Strg+2 schaltet den Mixer nicht um");
 
         r.get ("ui.show.library").set (1.0);
+        r.dispatchChanges();
+        for (int c = 2; c >= 0; --c)
+        {
+            r.get ("ui.wave.colours").set (c);
+            r.dispatchChanges();
+            savePng (main, dir.getChildFile ("ui-parallel-" + juce::String (c) + ".png"));
+        }
+        r.get ("ui.show.waves").set (0.0);      // die Wellenform im Deck bedienen
         r.dispatchChanges();
         checkInteraction (app, main, errors);
 

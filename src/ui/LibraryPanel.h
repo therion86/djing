@@ -20,6 +20,8 @@ public:
     void paint (juce::Graphics&) override;
     void paintOverChildren (juce::Graphics&) override;
     void resized() override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override { setHover (-1, 0, false); }
     bool isInterestedInFileDrag (const juce::StringArray&) override { return true; }
     void fileDragMove (const juce::StringArray&, int x, int y) override;
     void fileDragExit (const juce::StringArray&) override { setDropRow (-1); }
@@ -46,6 +48,10 @@ private:
 
     juce::String cellText (const LibraryTrack&, MusicLibrary::Column) const;
     void setDropRow (int row) { if (std::exchange (dropRow, row) != row) table.repaint(); }
+    /** Steht die Maus auf der Lupe am rechten Rand von Titel oder Interpret? */
+    bool isOnLens (int row, int column, const juce::MouseEvent&) const;
+    juce::String lensText (int row, int column) const;
+    void setHover (int row, int column, bool onLens);
     void show (View, std::int64_t playlist = 0);
     void loadToFreeDeck (int row);
     void load (int deck, std::int64_t id);
@@ -77,6 +83,8 @@ private:
     std::unique_ptr<juce::FileChooser> chooser;
     double scrollPosition = 0.0;
     int dropRow = -1;                   // Zeile, der gezogene Videos zugeordnet würden
+    int hoverRow = -1, hoverColumn = 0;
+    bool hoverLens = false;
     std::vector<ControlRegistry::Subscription> subscriptions;
 };
 }

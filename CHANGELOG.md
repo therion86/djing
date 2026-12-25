@@ -9,11 +9,15 @@ Jede Version braucht hier einen Abschnitt. Sein Text erscheint im Release auf Gi
 - Hot Cues lassen sich auch per Controller löschen
 - Licht nach Sound: Effekte folgen wahlweise dem Takt oder der Lautstärke von Bass, Mitten, Höhen oder Gesamtmix. Bass, Mitten und Höhen reagieren auf einzelne Schläge und passen sich dem Song an. Vier fertige Effekte: Bass-Puls, Pegelanzeige, Höhen-Blitzen, Bass-Farbe
 - Lichteffekte mit der Maus zeichnen: Punkte in der Verlaufskurve ziehen, Zwischenpunkte per Doppelklick, Zeitleiste für Dauer und Überblendung
-- Wellenformen der Decks direkt untereinander im selben Zeitmaßstab, für Übergänge (Strg+0)
-- Tasten für die Decks: Q W E und A S D für Play, Cue, Sync, Umschalt+Pfeil lädt den gewählten Song
+- Ansicht *Parallel*: Wellenformen der Decks über die ganze Breite direkt untereinander im selben Zeitmaßstab, für Übergänge (Strg+0)
+- Tasten für die Decks: Q W E R und A S D F für Cue, Play, einen Takt vor und zurück, Umschalt+Pfeil lädt den gewählten Song
+- Farben der Wellenformen wählbar: Deckfarbe, Lautstärke oder Frequenzen
+- Bibliothek: Lupe in den Spalten Titel und Interpret, ein Klick sucht direkt danach
 - Seite *Verbindung*: Bei sACN gibt es keine Node-Suche mehr, sie wird dort nicht gebraucht
 
 **Geändert**
+- CUE halten spielt immer, auch wenn der Druck den Cue-Punkt gerade erst gesetzt hat
+- Behoben: Per Tastatur oder Controller gehaltene Tasten (CUE, Hot Cues, Loop Roll, Pitch Bend) wurden sofort wieder losgelassen
 - Laden per Controller auf ein laufendes Deck ist gesperrt
 - Djing sendet Lichtdaten durchgehend mit 40 Bildern/s statt nur bei Änderungen
 
