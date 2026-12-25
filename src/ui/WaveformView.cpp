@@ -44,6 +44,12 @@ WaveBin maxOf (const Track& t, int from, int to)
 }
 }
 
+DeckView currentView (const DeckEngine::Position& p, const Track& t)
+{
+    const double age = juce::jlimit (0.0, 100.0, juce::Time::getMillisecondCounterHiRes() - p.timeMs);
+    return { juce::jmin ((double) t.totalFrames(), p.frame + age * 0.001 * p.framesPerSecond), p.cueFrame, p.loopStart, p.loopEnd, p.loopActive >= 0.5, t.meta.revision.load() };
+}
+
 WaveformView::WaveformView (DeckEngine& e, juce::Colour c) : engine (e), colour (c) { setOpaque (true); }
 
 void WaveformView::setTrack (std::shared_ptr<Track> t)
@@ -60,6 +66,19 @@ void WaveformView::update (const DeckView& v)
         return;
     view = v;
     bins = ready;
+    repaint();
+}
+
+void WaveformView::setStretch (double s)
+{
+    if (std::abs (s - stretch) < 1.0e-9) return;
+    stretch = s;
+    repaint();
+}
+
+void WaveformView::setZoom (int z)
+{
+    zoom = juce::jlimit (0, (int) zooms.size() - 1, z);
     repaint();
 }
 
@@ -109,10 +128,11 @@ void WaveformView::paint (juce::Graphics& g)
     const auto toX = [&] (double bin) { return middle + (float) ((bin - position) * ppb); };
 
     // Spalten liegen fest im Track-Raster, damit die Form beim Scrollen nicht flimmert.
-    const int first = (int) std::floor ((position - middle / ppb) / z.binsPerColumn), count = (int) (w / (float) z.pixelsPerColumn) + 2;
+    const float column = (float) (z.pixelsPerColumn * stretch), overlap = juce::approximatelyEqual (stretch, 1.0) ? 0.0f : 0.5f;   // krumme Breiten ließen sonst Fugen
+    const int first = (int) std::floor ((position - middle / ppb) / z.binsPerColumn), count = (int) (w / column) + 2;
     BandPainter painter (colour);
     for (int c = juce::jmax (0, first); c < first + count; ++c)
-        painter.add (toX (c * z.binsPerColumn), (float) z.pixelsPerColumn, centre, centre - 2.0f,
+        painter.add (toX (c * z.binsPerColumn), column + overlap, centre, centre - 2.0f,
                      maxOf (*track, c * z.binsPerColumn, (c + 1) * z.binsPerColumn));
     painter.draw (g);
 
@@ -177,8 +197,9 @@ void WaveformView::mouseUp (const juce::MouseEvent&)
 
 void WaveformView::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& wheel)
 {
-    zoom = juce::jlimit (0, (int) zooms.size() - 1, zoom + (wheel.deltaY > 0 ? -1 : 1));
-    repaint();
+    const int z = juce::jlimit (0, (int) zooms.size() - 1, zoom + (wheel.deltaY > 0 ? -1 : 1));
+    if (onZoom) onZoom (z);
+    else setZoom (z);
 }
 
 OverviewView::OverviewView (DeckEngine& e, juce::Colour c) : engine (e), colour (c) { setOpaque (true); }

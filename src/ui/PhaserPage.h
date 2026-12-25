@@ -32,21 +32,21 @@ private:
     int index = 0, step = 0;
     light::Phaser shown;                        // Stand der Anzeige
     BoundButton follow, tap, songs;
-    BoundSlider bpm;
+    BoundSlider bpm, soundGain, soundFall;
     BoundChoice speed;
     juce::ListBox list { {}, this };
     juce::TextButton toggle { "AN / AUS" }, copy { "Kopieren" }, original { "Vorgabe" }, erase { "Leeren" }, addStep { "+" }, removeStep { T8 ("–") }, take { T8 ("Handwerte übernehmen") };
     juce::OwnedArray<juce::TextButton> stepButtons;
     std::unique_ptr<Preview> preview;
     juce::TextEditor name;
-    juce::ComboBox beats, direction, curve, addValue;
+    juce::ComboBox drive, beats, direction, curve, addValue;
     juce::Slider spread, groups, blocks, wings, size, width, transition;
     juce::ToggleButton solo { "Eine nach der anderen" }, relative { "Pan/Tilt um die aktuelle Position" };
     juce::OwnedArray<ValueRow> values;
     juce::Component valueList;
     juce::Viewport viewport;
     juce::Label message;
-    juce::Rectangle<int> stepTitle, valueTitle, bpmArea;
+    juce::Rectangle<int> stepTitle, valueTitle, bpmArea, levelArea;
     std::vector<std::pair<juce::Component*, const char*>> captions;
     juce::ScopedMessageBox question;
     bool filling = false;

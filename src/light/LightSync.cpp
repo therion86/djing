@@ -38,7 +38,14 @@ LightSync::LightSync (ControlRegistry& r, AudioEngine& e, TrackLoader& l, MusicL
     {
         if (const auto now = c.pressCount(); now != last) { last = now; tap(); }
     }));
+    light.getTempo().setSound ([&s = e.getSound()] (bool strobe) { return s.read (strobe); });
     startTimer (25);
+}
+
+LightSync::~LightSync()
+{
+    stopTimer();
+    light.getTempo().setSound (nullptr);
 }
 
 void LightSync::tap()

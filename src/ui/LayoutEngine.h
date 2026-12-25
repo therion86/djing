@@ -6,7 +6,7 @@ namespace dj
 {
 struct LayoutState
 {
-    bool fourDecks = false, mixer = true, effects = true, library = true, video = false;
+    bool fourDecks = false, mixer = true, effects = true, library = true, video = false, waves = true;
     int lowerHeight = 300;          // Wunschhöhe des unteren Bereichs
     double videoShare = 0.5;        // Breitenanteil der Video-Sektion neben der Bibliothek
 };
@@ -14,7 +14,7 @@ struct LayoutState
 struct LayoutResult
 {
     using R = juce::Rectangle<int>;
-    R topBar, statusBar, effects, mixer, library, video, lowerSplitter, videoSplitter;
+    R topBar, statusBar, effects, waves, mixer, library, video, lowerSplitter, videoSplitter;
     std::array<R, 4> decks;
 };
 

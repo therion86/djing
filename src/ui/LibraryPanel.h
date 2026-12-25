@@ -13,6 +13,8 @@ public:
     LibraryPanel (ControlRegistry&, AudioServices&, SettingsManager&);
     ~LibraryPanel() override;
     void focusSearch() { search.grabKeyboardFocus(); search.selectAll(); }
+    /** Lädt den gewählten Song. Ein laufendes Deck bleibt, wie es ist. */
+    void loadSelected (int deck);
     void refresh();
 
     void paint (juce::Graphics&) override;

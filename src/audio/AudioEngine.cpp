@@ -3,7 +3,7 @@
 
 namespace dj
 {
-AudioEngine::AudioEngine (ControlRegistry& r) : mixer (r)
+AudioEngine::AudioEngine (ControlRegistry& r) : mixer (r), sound (r)
 {
     for (int d = 0; d < numDecks; ++d)
     {
@@ -41,6 +41,7 @@ void AudioEngine::prepare (double sr)
     for (auto& d : decks)
         d->prepare (sr);
     mixer.prepare (sr);
+    sound.prepare (sr);
     testPair = -1;
     lastCallbackMs = 0.0;
 }
@@ -97,6 +98,14 @@ void AudioEngine::process (float* const* outputs, int numOutputs, int numFrames)
         mixer.process (inputs, clocks, { master[0], master[1] }, { booth[0], booth[1] }, { phones[0], phones[1] }, n);
         if (external)
         {
+            // Den fertigen Mix kennt dann nur der Hardware-Mixer, das Licht hört die Summe der Decks.
+            for (int ch = 0; ch < 2; ++ch)
+                for (int i = 0; i < n; ++i)
+                {
+                    master[ch][i] = 0.0f;
+                    for (auto& d : deckBuffer) master[ch][i] += d[ch][i];
+                }
+            sound.process (master[0], master[1], n);
             for (size_t d = 0; d < (size_t) numDecks; ++d)
             {
                 for (auto& channel : deckBuffer[d])
@@ -106,6 +115,7 @@ void AudioEngine::process (float* const* outputs, int numOutputs, int numFrames)
             }
             continue;
         }
+        sound.process (master[0], master[1], n);
         write (masterPair.load (std::memory_order_relaxed), master, offset, n);
         write (boothPair.load (std::memory_order_relaxed), booth, offset, n);
         write (phonesPair.load (std::memory_order_relaxed), phones, offset, n);

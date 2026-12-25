@@ -2,6 +2,7 @@
 #include "Fixture.h"
 #include "core/ControlCatalog.h"
 #include "core/ControlRegistry.h"
+#include <functional>
 #include <map>
 #include <mutex>
 
@@ -18,6 +19,8 @@ struct PhaserStep
 
 enum class Curve { linear, soft, round };       // round: Bogen durch alle Schritte, für Kreise
 enum class Direction { forward, backward, bounce, random };
+/** Was den Phaser bewegt: der Takt, oder die Lautstärke eines Bereichs. Dann ist leise der erste und laut der letzte Schritt. */
+enum class Drive { beat, bass, mids, highs, total };
 
 struct Phaser
 {
@@ -25,6 +28,7 @@ struct Phaser
     std::vector<PhaserStep> steps;
     Curve curve = Curve::soft;
     Direction direction = Direction::forward;
+    Drive drive = Drive::beat;
     double beats = 4.0;                         // Dauer eines Umlaufs in Schlägen
     double spread = 1.0;                        // Verteilung über die Lampen, 1 = ein ganzer Umlauf
     int groups = 0;                             // jede n-te Lampe gleich; 0 = jede für sich
@@ -42,12 +46,18 @@ struct Phaser
 };
 using PhaserPool = std::array<Phaser, numLightPhasers>;
 
-/** Mitgelieferte Effekte für die ersten Plätze. */
+/** Mitgelieferte Effekte nach Platz; dazwischen leere Plätze für eigene. */
+constexpr int firstSoundPhaser = 20;
 const std::vector<Phaser>& phaserTemplates();
 juce::var phaserToVar (const Phaser&);
 Phaser phaserFromVar (const juce::var&);
 
-struct BeatNow { double beats = 0.0, bpm = 120.0; bool strobe = false; };
+struct BeatNow
+{
+    double beats = 0.0, bpm = 120.0;
+    bool strobe = false;
+    std::array<double, 4> sound {};             // Bass, Mitten, Höhen, Gesamt; ohne Strobe-Freigabe schon beruhigt
+};
 
 /** Verlauf eines einzelnen Kanals, fertig umgerechnet. Unveränderlich. */
 struct Wave
@@ -58,8 +68,12 @@ struct Wave
     double beats = 4.0, offset = 0.0;
     bool relative = false;                      // Werte sind Abstände zum Grundwert
     int flashes = 0;                            // Anstiege je Umlauf; 0 = nicht begrenzen
+    Drive drive = Drive::beat;
+    double span = 1.0;                          // bei Sound: so viel lauter als offset ist der letzte Schritt erreicht
     /** Ohne Strobe-Freigabe läuft ein Verlauf mit mehr als drei Blitzen je Sekunde in halbem Tempo, notfalls mehrfach halbiert. */
     double at (const BeatNow&) const;
+private:
+    double atLevel (double level, bool strobe) const;
 };
 /** Verteilung: 0 bis unter 1 Umlauf. */
 double phaserOffset (const Phaser&, int index, int count);
@@ -76,11 +90,14 @@ public:
     /** Beginnt jetzt einen Schlag. */
     void align (double nowMs);
     BeatNow at (double nowMs) const;            // mit Tempofaktor
+    /** Quelle der Lautstärken; nullptr trennt sie. */
+    void setSound (std::function<std::array<double, 4> (bool strobe)>);
     double getBpm() const;
 private:
     double beatAt (double nowMs) const { return beat + (nowMs - anchor) * bpm / 60000.0; }
     const Control &speed, &strobe;
     mutable std::mutex lock;
     double anchor = 0.0, beat = 0.0, bpm = 120.0;
+    std::function<std::array<double, 4> (bool)> sound;
 };
 }

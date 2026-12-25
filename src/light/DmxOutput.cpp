@@ -341,17 +341,8 @@ void DmxOutput::run()
         {
             auto frame = compute (*now, false);
             for (auto& [u, s] : sent) frame.try_emplace (u);       // nicht mehr belegte Universen auf null
-            for (auto& [u, data] : frame)
-            {
-                auto& s = sent[u];
-                const bool changed = ! s.valid || s.data != data;
-                if (! changed && s.repeats >= 3 && time - s.lastMs < 800.0) continue;
-                s.repeats = changed ? 1 : s.repeats + 1;
-                s.data = data;
-                s.valid = true;
-                s.lastMs = time;
-                send (socket, active, u, data);
-            }
+            // Immer alles senden, auch ohne Änderung, wie ein Lichtpult.
+            for (auto& [u, data] : frame) send (socket, active, u, data);
             lastScene = now;
         }
         if (time - second >= 1000.0 || (! wanted && status.sending))

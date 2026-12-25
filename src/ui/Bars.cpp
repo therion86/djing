@@ -7,7 +7,7 @@ namespace dj
 {
 TopBar::TopBar (ControlRegistry& r)
 {
-    for (auto [id, text] : { std::pair { "ui.fourdecks", "4 Decks" }, { "ui.show.mixer", "Mixer" }, { "ui.show.effects", "Effekte" },
+    for (auto [id, text] : { std::pair { "ui.fourdecks", "4 Decks" }, { "ui.show.mixer", "Mixer" }, { "ui.show.effects", "Effekte" }, { "ui.show.waves", "Wellen" },
                              { "ui.show.library", "Bibliothek" }, { "ui.show.video", "Video" }, { "ui.show.light", "Licht" }, { "nowplaying.on", "Titelanzeige" }, { "controller.learn", "MIDI Learn" }, { "ui.fullscreen", "Vollbild" } })
         addAndMakeVisible (*buttons.emplace_back (std::make_unique<BoundButton> (r, id, text, colours::accent)));
 

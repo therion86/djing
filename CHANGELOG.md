@@ -2,6 +2,24 @@
 
 Jede Version braucht hier einen Abschnitt. Sein Text erscheint im Release auf GitHub.
 
+## 1.5.0
+
+**Neu**
+- Traktor Kontrol S4 MK3 ohne Traktor nutzbar: Decks A bis D, Mixer, Effekte, Pads mit vier Modi, Drehgeber, Jogwheels, LEDs und Pegel. Noch nicht von Hand am Gerät geprüft; Motoren und Displays bleiben aus
+- Hot Cues lassen sich auch per Controller löschen
+- Licht nach Sound: Phaser folgen wahlweise dem Takt oder der Lautstärke von Bass, Mitten, Höhen oder Gesamtmix. Bass, Mitten und Höhen reagieren auf einzelne Schläge und passen sich dem Song an. Vier fertige Effekte: Bass-Puls, Pegelanzeige, Höhen-Blitzen, Bass-Farbe
+- Wellenformen der Decks direkt untereinander im selben Zeitmaßstab, für Übergänge (Strg+0)
+- Tasten für die Decks: Q W E und A S D für Play, Cue, Sync, Umschalt+Pfeil lädt den gewählten Song
+- Seite *Verbindung*: Bei sACN gibt es keine Node-Suche mehr, sie wird dort nicht gebraucht
+
+**Geändert**
+- Laden per Controller auf ein laufendes Deck ist gesperrt
+- Djing sendet Lichtdaten durchgehend mit 40 Bildern/s statt nur bei Änderungen
+
+**Geprüft:** Lichtausgabe über sACN am grandMA3 onPC 4Port Node (Mode 2) mit einer LED-Lampe.
+
+**Bekanntes Problem:** Über Art-Net ging die Lampe an diesem Node alle 2 bis 3 Sekunden aus und an. Dort sACN benutzen.
+
 ## 1.4.1
 
 Erste Version als Release auf GitHub. Windows 10 oder 11 (64 Bit), Zip entpacken und `Djing.exe` starten, keine Installation.

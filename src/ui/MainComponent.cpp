@@ -31,7 +31,7 @@ void Splitter::mouseDrag (const juce::MouseEvent& e)
 }
 
 MainComponent::MainComponent (ControlRegistry& r, SettingsManager& s, AudioServices& a)
-    : registry (r), settings (s), audio (a), topBar (r), statusBar (a), effects (r), mixer (r, a.engine.getMixer()), library (r, a, s), video (r, a)
+    : registry (r), settings (s), audio (a), topBar (r), statusBar (a), effects (r), mixer (r, a.engine.getMixer()), library (r, a, s), video (r, a), waves (a)
 {
     for (int d = 0; d < numDecks; ++d)
         decks.push_back (std::make_unique<DeckPanel> (r, a, d));
@@ -40,6 +40,7 @@ MainComponent::MainComponent (ControlRegistry& r, SettingsManager& s, AudioServi
         addChildComponent (c);
     for (auto& d : decks)
         addChildComponent (*d);
+    addChildComponent (waves);
 
     layout.lowerHeight = juce::jlimit (minLowerHeight, 4000, (int) settings.get ("layout.lowerHeight", 300));
     layout.videoShare = juce::jlimit (0.3, 0.7, (double) settings.get ("layout.videoShare", 0.5));
@@ -51,6 +52,7 @@ MainComponent::MainComponent (ControlRegistry& r, SettingsManager& s, AudioServi
         {
             flag = v >= 0.5;
             mixer.setFourDecks (layout.fourDecks);
+            waves.setFourDecks (layout.fourDecks);
             effects.setFourDecks (layout.fourDecks);
             resized();
         }));
@@ -64,8 +66,10 @@ MainComponent::MainComponent (ControlRegistry& r, SettingsManager& s, AudioServi
     }));
     bind ("ui.show.mixer", layout.mixer);
     bind ("ui.show.effects", layout.effects);
+    bind ("ui.show.waves", layout.waves);
     bind ("ui.show.library", layout.library);
     bind ("ui.show.video", layout.video);
+    waves.setFourDecks (layout.fourDecks);
     mixer.setFourDecks (layout.fourDecks);
     effects.setFourDecks (layout.fourDecks);
 
@@ -120,6 +124,7 @@ void MainComponent::resized()
     showBounds (topBar, l.topBar);
     showBounds (statusBar, l.statusBar);
     showBounds (effects, l.effects);
+    showBounds (waves, l.waves);
     showBounds (mixer, l.mixer);
     showBounds (library, l.library);
     showBounds (video, l.video);
@@ -133,14 +138,49 @@ void MainComponent::updateDisplays()
 {
     for (auto& d : decks)
         d->update();
+    waves.update();
     mixer.updateMeters();
     video.update();
 }
 
 void MainComponent::paint (juce::Graphics& g) { g.fillAll (colours::background); }
 
+/** Q W E: Play, Cue, Sync für Deck A, A S D für Deck B. Umschalt+Pfeil lädt den gewählten Song. Textfelder bekommen ihre Tasten vorher. */
+bool MainComponent::deckKey (const juce::KeyPress& key)
+{
+    if (library.isVisible())
+        for (const auto& [code, deck] : { std::pair { juce::KeyPress::leftKey, 0 }, { juce::KeyPress::rightKey, 1 } })
+            if (key == juce::KeyPress (code, juce::ModifierKeys::shiftModifier, 0))
+            {
+                library.loadSelected (deck);
+                return true;
+            }
+    static constexpr struct { char key; int deck; const char* id; } keys[] { { 'q', 0, "play" }, { 'w', 0, "cue" }, { 'e', 0, "sync" }, { 'a', 1, "play" }, { 's', 1, "cue" }, { 'd', 1, "sync" } };
+    for (auto& k : keys)
+        if (key == juce::KeyPress (k.key))
+        {
+            auto& c = registry.get (deckId (k.deck, k.id));
+            if (! heldKeys.emplace (k.key, &c).second) return true;
+            if (c.spec.kind == ControlKind::toggle) c.toggle();
+            else c.set (1.0);                   // CUE wirkt, solange die Taste unten ist
+            return true;
+        }
+    return false;
+}
+
+void MainComponent::releaseKeys()
+{
+    std::erase_if (heldKeys, [] (auto& held)
+    {
+        if (juce::KeyPress::isKeyCurrentlyDown (juce::CharacterFunctions::toUpperCase ((juce::juce_wchar) held.first))) return false;
+        if (held.second->spec.kind == ControlKind::trigger) held.second->set (0.0);
+        return true;
+    });
+}
+
 bool MainComponent::keyPressed (const juce::KeyPress& key)
 {
+    if (deckKey (key)) return true;
     if (key == juce::KeyPress::F11Key)
     {
         registry.get ("ui.fullscreen").toggle();
@@ -157,6 +197,11 @@ bool MainComponent::keyPressed (const juce::KeyPress& key)
         return true;
     }
 
+    if (key == juce::KeyPress ('0', juce::ModifierKeys::ctrlModifier, 0))
+    {
+        registry.get ("ui.show.waves").toggle();
+        return true;
+    }
     if (key == juce::KeyPress ('f', juce::ModifierKeys::ctrlModifier, 0) && library.isVisible())
     {
         library.focusSearch();

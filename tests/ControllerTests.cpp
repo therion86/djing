@@ -3,6 +3,7 @@
 #include "controllers/ControllerManager.h"
 #include "core/Text.h"
 #include <iostream>
+#include <set>
 
 using namespace dj;
 using namespace testing;
@@ -213,6 +214,138 @@ struct ControllerTests : juce::UnitTest
             expect (v.size() == 3 && v["mode"] == 1.0 && v["cue.a"] == 1.0 && v["fader.a"] == 0.0);
         }
 
+        beginTest ("Traktor Kontrol S4 MK3: Profil, Berichte, Deck-Umschaltung, Pads, Jogwheel, LEDs");
+        {
+            const auto profile = makeKontrolS4Mk3();
+            int skipped = 0;
+            const auto all = bindingsFromVar (profile.bindings, r, &skipped);
+            expectEquals (skipped, 0);
+            for (auto& x : all) expect (profile.find (x.source) != nullptr, x.source);
+            std::set<juce::String> ids;
+            std::set<std::pair<int, int>> places, lamps;
+            for (auto& i : profile.inputs)
+            {
+                expect (ids.insert (i.id).second, "doppelt: " + i.id);
+                expect (places.insert ({ i.report * 1000 + i.offset, i.mask != 0 ? i.mask : 256 + i.shift }).second, "gleiche Stelle: " + i.id);
+            }
+            for (auto& o : profile.outputs)
+            {
+                expect (lamps.insert ({ o.report, o.offset }).second, "LED doppelt: " + o.element + " " + juce::String (o.offset));
+                expect (o.meter >= 0 || ids.contains (o.element), o.element);
+                expect (o.offset < 95);
+            }
+
+            const auto dir = juce::File::createTempFile ("djing-s4");
+            Rig rig;
+            AudioEngine& engine = *rig.engine;
+            TrackLoader loader (engine, rig.registry);
+            ControllerManager m (rig.registry, engine, loader, dir);
+            std::map<int, HidDevice::Report> out;
+            m.addVirtualHid (profile, [&out] (auto& x) { out[x[0] == 50 ? 500 + x[1] : x[0]] = x; });
+            const auto& key = profile.name;
+            HidDevice::Report keys (80, 0), wheels (80, 0);
+            keys[0] = 1; wheels[0] = 3;
+            // Stellung der Regler, wie sie das angeschlossene Geraet gemeldet hat
+            juce::MemoryBlock raw;
+            raw.loadFromHexString ("02ff0f00000000000000000000d5070208 21065a0f0f0e6904b3017d090000ff0fb7044902a306da08ce08ff07ff07ff07e902ff07ff07a906ff07ff07ed075b09ff07ff07ff07ff079101dd07b809");
+            HidDevice::Report knobs ((const std::uint8_t*) raw.getData(), (const std::uint8_t*) raw.getData() + raw.getSize());
+            const auto send = [&] (const HidDevice::Report& x) { m.injectHid (key, x); };
+            const auto value = [&] (const char* id) { return rig.c (id).get(); };
+            const auto pushed = [&] (int offset, int bit, bool down) { auto& b = keys[(size_t) offset + 1]; b = (std::uint8_t) (down ? b | 1 << bit : b & ~(1 << bit)); send (keys); };
+            const auto tap = [&] (int offset, int bit) { pushed (offset, bit, true); pushed (offset, bit, false); };
+            const auto lit = [&] (int offset) { m.tick(); return (int) out[128][(size_t) offset + 1]; };
+            keys[18] = 0x55; keys[19] = 2;
+            send (keys); send (knobs); send (wheels);
+            expectEquals (value ("mixer.ch.1.eq.high"), 0.0, "EQ in der Mittelrastung");
+            expectEquals (value ("mixer.ch.4.eq.low"), 0.0);
+            expectEquals (value ("mixer.ch.1.xfader"), 1.0, "Schalter in der Mitte");
+            keys[18] = 0x56;                    // Kanal D auf links
+            send (keys);
+            expectEquals (value ("mixer.ch.4.xfader"), 0.0);
+
+            tap (4, 0);
+            expect (rig.c ("deck.1.play").isOn() && lit (55) == 70 && lit (66) == 0, "Play links = Deck A");
+            pushed (4, 1, true);                 // Cue halten und dabei auf Deck C schalten
+            tap (5, 3);
+            expect (rig.c ("deck.1.cue").isOn() && ! rig.c ("deck.3.cue").isOn());
+            pushed (4, 1, false);
+            expect (! rig.c ("deck.1.cue").isOn(), "Loslassen gilt dem urspruenglichen Deck");
+            rig.registry.dispatchChanges();
+            expect (rig.c ("ui.fourdecks").isOn(), "Deck C wird sichtbar");
+            expect (lit (55) == 0 && lit (13) == 14 && lit (12) == 44, "LEDs zeigen Deck C");
+            tap (4, 0);
+            expect (rig.c ("deck.3.play").isOn() && rig.c ("deck.1.play").isOn());
+            tap (12, 0);
+            expect (rig.c ("deck.2.play").isOn() && ! rig.c ("deck.4.play").isOn(), "rechte Seite bleibt auf B");
+            tap (5, 2);
+            tap (4, 0); tap (12, 0);
+            expect (! rig.c ("deck.1.play").isOn());
+            pushed (5, 1, true);
+            tap (5, 7);
+            pushed (5, 1, false);
+            expect (rig.c ("deck.1.keylock").isOn() && ! rig.c ("deck.1.sync").isOn(), "Shift + Sync");
+
+            // Drehgeber mit Ueberlauf 0 -> 15 und 15 -> 0
+            const double size = value ("deck.1.loop.size"), scroll = value ("library.scroll");
+            keys[20] = 0xf0; send (keys);
+            expectEquals (value ("deck.1.loop.size"), size - 1.0);
+            keys[20] = 0x20; send (keys);
+            expectEquals (value ("deck.1.loop.size"), size + 2.0);
+            keys[21] = 0x03; send (keys);
+            expectEquals (value ("library.scroll"), scroll + 3.0);
+            const auto jumps = rig.c ("deck.1.jump.forward").pressCount(), backs = rig.c ("deck.1.jump.back").pressCount();
+            keys[20] = 0x21; send (keys);
+            expect (rig.c ("deck.1.jump.forward").pressCount() == jumps + 1 && rig.c ("deck.1.jump.back").pressCount() == backs && ! rig.c ("deck.1.jump.forward").isOn(), "Sprung vor");
+            keys[20] = 0x20; send (keys);
+            expect (rig.c ("deck.1.jump.forward").pressCount() == jumps + 1 && rig.c ("deck.1.jump.back").pressCount() == backs + 1, "Sprung zurueck");
+
+            // Pads: vier Modi, je Seite
+            auto track = makeTrack (48000.0, 60.0, [] (double t) { return 0.3f * (float) std::sin (pi2 * 300.0 * t); });
+            engine.deck (0).setTrack (track);
+            rig.run (4800);
+            pushed (3, 5, true);
+            expect (rig.c ("deck.1.hotcue.1").isOn());
+            pushed (3, 5, false);
+            tap (4, 3);
+            expectEquals (value ("controller.pads.left"), 1.0);
+            expect (lit (56) == 70 && lit (9) == 44, "Modus-LEDs");
+            expectEquals (lit (4), 28, "Pad 5 gedimmt gruen");
+            pushed (3, 3, true);                 // Pad 5 = Loop halbieren
+            expect (rig.c ("deck.1.loop.half").isOn() && ! rig.c ("deck.1.hotcue.5").isOn() && lit (4) == 30);
+            pushed (3, 3, false);
+            tap (4, 4);
+            pushed (3, 0, true);
+            expect (rig.c ("video.clip.1.8").isOn());
+            pushed (3, 0, false);
+            tap (4, 5);
+            pushed (3, 5, true);
+            expect (rig.c ("light.exec.1.go").isOn());
+            pushed (3, 5, false);
+            pushed (13, 5, true);
+            expect (rig.c ("deck.2.hotcue.1").isOn(), "rechte Pads bleiben bei Hot Cues");
+            pushed (13, 5, false);
+
+            // Jogwheel: der erste Stand bewegt nichts, eine Umdrehung sind 1,8 s, auch ueber den Ueberlauf hinweg
+            engine.deck (0).seek (48000.0 * 10);
+            rig.run (4800);
+            const auto wheel = [&] (std::uint32_t v) { for (int i = 0; i < 4; ++i) wheels[(size_t) (12 + i)] = (std::uint8_t) (v >> 8 * i); send (wheels); };
+            pushed (16, 4, true);
+            wheel ((std::uint32_t) -1000);
+            wheel (0);
+            wheel (2880);
+            rig.run (9600);
+            pushed (16, 4, false);
+            rig.run (4800);
+            const double expected = 48000.0 * (10.0 + 1.8);
+            const double at = engine.deck (0).getPosition().frame;
+            expect (std::abs (at - expected) < 600.0, "Jogwheel: " + juce::String (at / 48000.0, 3) + " s");
+
+            m.tick();
+            expect (out.contains (129) && out.contains (500) && out.contains (501) && out.contains (48), "alle Ausgaben gesendet");
+            expectEquals ((int) out[500][2], 0, "ohne geladenen Track kein Lichtpunkt");
+            dir.deleteRecursively();
+        }
+
         beginTest ("Verwaltung: Anlernen, LEDs, Motorfader, Speichern, Import");
         {
             const auto dir = juce::File::createTempFile ("djing-controller");
@@ -322,9 +455,52 @@ struct ControllerTests : juce::UnitTest
 
 static ControllerTests controllerTests;
 
+/** Rohdaten eines HID-Geraets ohne Profil: zeigt je Bericht geaenderte Bytes. Schreibt nichts an das Geraet. */
+static int runRawHid (int vendor, int product, int seconds)
+{
+    for (auto& info : HidInfo::all())
+    {
+        if (info.vendor != vendor || info.product != product)
+            continue;
+        auto hid = HidDevice::open (info.path);
+        std::cout << info.path << (hid == nullptr ? " nicht lesbar" : "") << std::endl;
+        if (hid == nullptr)
+            continue;
+        std::cout << "Ausgabe " << hid->outputLength() << " Bytes" << std::endl;
+        for (int id : { 1, 2, 3 })
+        {
+            HidDevice::Report r;
+            const bool ok = hid->readInput (id, r);
+            std::cout << "Bericht " << id << (ok ? ": " + juce::String::toHexString (r.data(), (int) r.size()) : juce::String (": keine Antwort")) << std::endl;
+        }
+        std::map<int, HidDevice::Report> last;
+        std::map<int, int> count;
+        juce::CriticalSection lock;
+        hid->start ([&] (const HidDevice::Report& r)
+        {
+            const juce::ScopedLock sl (lock);
+            auto& old = last[r[0]];
+            ++count[r[0]];
+            juce::String text;
+            if (old.size() == r.size())
+                for (size_t i = 1; i < r.size(); ++i)
+                    if (old[i] != r[i]) text << " " << (int) i << ":" << juce::String::toHexString (old[i]) << ">" << juce::String::toHexString (r[i]);
+            if (r[0] != 3 || count[3] % 50 == 0 || text.length() < 40)
+                if (text.isNotEmpty()) std::cout << juce::Time::getMillisecondCounter() % 100000 << " B" << (int) r[0] << text << std::endl;
+            old = r;
+        }, [] { std::cout << "Verbindung verloren" << std::endl; });
+        juce::Thread::sleep (seconds * 1000);
+        hid->stop();
+        for (auto& c : count) std::cout << "Bericht " << c.first << ": " << c.second << " Stueck" << std::endl;
+    }
+    return 0;
+}
+
 /** Echte Geräte: zeigt Erkennung und Signale; --leds lässt alle LEDs nacheinander aufleuchten. */
 int runControllerTool (const juce::StringArray& args)
 {
+    if (const int raw = args.indexOf ("--raw"); raw >= 0)        // --controllers --raw 17cc 1720 20
+        return runRawHid (args[raw + 1].getHexValue32(), args[raw + 2].getHexValue32(), args[raw + 3].getIntValue());
     ControlRegistry r;
     registerAllControls (r);
     AudioEngine engine (r);

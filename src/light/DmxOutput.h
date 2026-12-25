@@ -65,7 +65,7 @@ public:
 
 private:
     class Socket;
-    struct Sent { Universe data {}; juce::uint8 sequence = 0; int repeats = 0; double lastMs = 0.0; bool valid = false; };
+    struct Sent { juce::uint8 sequence = 0; };
 
     void run() override;
     std::map<int, Universe> compute (const LightScene&, bool dark) const;

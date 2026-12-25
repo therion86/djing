@@ -1,10 +1,10 @@
 # Übergabe
 
-Stand: 24.12.2026, Version 1.4.1.
+Stand: 25.12.2026, Version 1.5.0.
 
 ## Startprompt für einen neuen Chat
 
-> Lies CLAUDE.md, docs/UEBERGABE.md, docs/STATUS.md und docs/ARCHITEKTUR.md. Baue das Projekt mit `scripts\build.ps1 -Test` und sag mir kurz, ob alles läuft. Danach besprechen wir die Lichtprobe an Node und Lampen.
+> Lies CLAUDE.md, docs/UEBERGABE.md, docs/STATUS.md und docs/ARCHITEKTUR.md. Baue das Projekt mit `scripts\build.ps1 -Test` und sag mir kurz, ob alles läuft. Danach geht es mit der Handprobe des Traktor Kontrol S4 MK3 weiter.
 
 ## Stand
 
@@ -38,10 +38,12 @@ Vorgeschlagene Aufteilung, vom Auftraggeber noch nicht im Einzelnen bestätigt:
 | 11 | Phaser im Takt mit fertigen Effekten, Licht zum Song – **umgesetzt** |
 | 12 | Layouts wie die Layout Views der grandMA2 (Lampen, Tasten, Bilder frei anordnen) und Macros; ersetzt auf Wunsch des Auftraggebers die 2D-Bühnenansicht – **umgesetzt** |
 
-**Offene Probe zu Phase 9 bis 12** (der Auftraggeber testet am Ende an der Hardware): Node und Lampen anschließen, unter *Licht → Verbindung* einrichten, *Finden* drücken. Ergebnis in `STATUS.md` eintragen.
+**Probe an der Hardware:** Node und eine Lampe laufen über sACN (Ergebnisse in `STATUS.md`). Offen sind mehrere Lampen, Cues, Phaser und Licht nach Sound am echten Gerät sowie die Störung über Art-Net.
+
+**Nächster Schritt, Traktor Kontrol S4 MK3:** Profil fertig (`KontrolS4Mk3.cpp`), Reglerstellungen stimmen mit dem Gerät überein. Offen ist die Handprobe mit dem Auftraggeber: jede Taste und LED, Richtung von Tempofader und Jogwheel, Farben, Pegel, Leuchtring. Rohdaten zeigt `DjingTests --controllers --raw 17cc 1720 <Sekunden>`.
 
 Festlegungen:
-- Art-Net/sACN senden, das MA-eigene Netzprotokoll nicht nachbauen. Der Node muss dafür laut MA-Handbuch in Mode 2 stehen; am Gerät noch nicht geprüft.
+- Art-Net/sACN senden, das MA-eigene Netzprotokoll nicht nachbauen. Der Node muss dafür in Mode 2 stehen, am Gerät bestätigt.
 - Eigener Thread für die Ausgabe. Audio behält Vorrang.
 - Stroboskop ist beim Start immer aus, Blackout immer erreichbar.
 - Alle Lichtfunktionen über die ControlRegistry, damit MIDI Learn sofort geht.

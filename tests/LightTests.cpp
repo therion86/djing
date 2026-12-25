@@ -652,6 +652,111 @@ struct LightTests : juce::UnitTest
             expect (copy.name == t.name && copy.steps.size() == t.steps.size() && copy.direction == t.direction && copy.solo == t.solo && copy.groups == t.groups && copy.parameters() == t.parameters(), t.name);
         }
 
+        beginTest ("Phaser nach Sound: leise = erster, laut = letzter Schritt");
+        {
+            const auto lit = [] (Phaser q, int index, int count, double level, bool strobe = true)
+            {
+                q.tidy();
+                const auto w = makeWave (fromSlots ({ { "Dimmer" } }), 0, q, { 1, index, count });
+                BeatNow b { 0.3, 120.0, strobe };
+                b.sound[(size_t) q.drive - 1] = level;
+                return w->at (b);
+            };
+            const auto& pulse = phaserTemplates()[firstSoundPhaser];
+            const auto& meter = phaserTemplates()[firstSoundPhaser + 1];
+            expect (pulse.drive == Drive::bass && meter.drive == Drive::total);
+            near_ (lit (pulse, 0, 1, 0.0), 0.05);
+            near_ (lit (pulse, 3, 8, 1.0), 1.0);
+            near_ (lit (meter, 0, 8, 0.5), 1.0);
+            near_ (lit (meter, 7, 8, 0.5), 0.0);
+            near_ (lit (meter, 7, 8, 1.0), 1.0);
+            auto mirrored = meter;
+            mirrored.direction = Direction::backward;
+            near_ (lit (mirrored, 7, 8, 0.5), 1.0);
+            near_ (lit (mirrored, 0, 8, 0.5), 0.0);
+            Phaser many = pulse;                                            // an, aus, an, aus, an
+            many.steps = { { { { 0, 0.0 } } }, { { { 0, 1.0 } } }, { { { 0, 0.0 } } }, { { { 0, 1.0 } } } };
+            near_ (lit (many, 0, 1, 1.0 / 3.0), 1.0);
+            near_ (lit (many, 0, 1, 1.0 / 3.0, false), 1.0 / 3.0);          // ohne Freigabe nur ein Anstieg
+            expect (phaserFromVar (phaserToVar (meter)) == meter && phaserFromVar (phaserToVar (phaserTemplates()[0])).drive == Drive::beat);
+        }
+        beginTest ("Lautstaerken: Bassdrum, leise Songs, Break, Blitzgrenze, Stillstand");
+        for (const double rate : { 44100.0, 48000.0, 96000.0 })
+        {
+            ControlRegistry controls;
+            registerAllControls (controls);
+            SoundLevels levels (controls);
+            levels.prepare (rate);
+            struct Count { int rises = 0, fast = 0; double low = 1.0, high = 0.0, highs = 0.0; };
+            double t = 0.0, value = 0.0;
+            bool up = false;
+            double lastRise = -10.0;
+            const auto play = [&] (double seconds, double bpm, double gain, bool free)      // Kick mit 55 Hz
+            {
+                Count c;
+                for (const double end = t + seconds; t < end;)
+                {
+                    std::array<float, 64> x;
+                    for (auto& s : x)
+                    {
+                        const double since = std::fmod (t, 60.0 / bpm);
+                        s = (float) (gain * std::exp (-since * 18.0) * std::sin (since * 55.0 * juce::MathConstants<double>::twoPi));
+                        t += 1.0 / rate;
+                    }
+                    levels.process (x.data(), x.data(), (int) x.size());
+                    const auto l = levels.read (free);
+                    if (l[0] > value + 1.0e-6) { if (! up) { ++c.rises; c.fast += t - lastRise < 0.33; lastRise = t; } up = true; }
+                    else if (l[0] < value - 1.0e-6) up = false;
+                    value = l[0];
+                    c.low = juce::jmin (c.low, l[0]); c.high = juce::jmax (c.high, l[0]); c.highs = juce::jmax (c.highs, l[2]);
+                }
+                return c;
+            };
+            play (2.0, 125.0, 0.8, false);
+            auto c = play (8.0, 125.0, 0.8, false);
+            expect (std::abs (c.rises - 17) <= 1 && c.high > 0.9 && c.low < 0.35, juce::String (c.rises) + " Anstiege, " + juce::String (c.low, 2) + " bis " + juce::String (c.high, 2));
+            expect (c.highs < 0.4, "Hoehen bei reinem Bass: " + juce::String (c.highs, 2));
+            play (30.0, 125.0, 0.1, false);                                 // leiser Song: passt sich an
+            c = play (4.0, 125.0, 0.1, false);
+            expect (c.high > 0.9 && c.low < 0.35, "leise: " + juce::String (c.low, 2) + " bis " + juce::String (c.high, 2));
+            play (2.0, 480.0, 0.8, false);
+            c = play (10.0, 480.0, 0.8, false);                             // acht Schläge je Sekunde
+            expect (c.rises <= 30 && c.fast == 0, juce::String (c.rises) + " Anstiege, davon zu schnell " + juce::String (c.fast));
+            // Kick über einem durchgehenden Basston, wie bei Synthesizer-Musik: Jeder Schlag zählt, der Ton allein nicht.
+            {
+                SoundLevels song (controls);
+                song.prepare (rate);
+                int hits = 0; double before = 0.0, lowest = 1.0, padLow = 1.0, padHigh = 0.0;
+                bool rising = false;
+                for (int i = 0; i < (int) (rate * 24.0); ++i)
+                {
+                    const double time = i / rate, since = std::fmod (time, 0.625), turn = juce::MathConstants<double>::twoPi;
+                    const bool drums = time < 14.0;
+                    const float s = (float) (drums ? 0.25 * std::sin (time * 80.0 * turn) + 0.45 * std::exp (-since * 20.0) * std::sin (since * 55.0 * turn)
+                                                   : (0.15 + 0.1 * std::sin (time * 0.4 * turn)) * std::sin (time * 700.0 * turn));
+                    song.process (&s, &s, 1);
+                    if (i % 480 != 0) continue;
+                    const double v = song.read (false)[0];
+                    if (time > 4.0 && time < 14.0)
+                    {
+                        if (v > before + 0.2 && ! rising) { ++hits; rising = true; }
+                        if (v < before) rising = false;
+                        lowest = juce::jmin (lowest, v);
+                    }
+                    if (time > 18.0) { padLow = juce::jmin (padLow, v); padHigh = juce::jmax (padHigh, v); }
+                    before = v;
+                }
+                expect (std::abs (hits - 16) <= 1 && lowest < 0.3, juce::String (hits) + " Schlaege, tiefster Wert " + juce::String (lowest, 2));
+                expect (padHigh > 0.3 && padLow < padHigh - 0.1, "ohne Schlagzeug: " + juce::String (padLow, 2) + " bis " + juce::String (padHigh, 2));
+            }
+            play (3.0, 125.0, 0.0, false);
+            c = play (2.0, 125.0, 0.0, false);
+            expect (c.high < 0.01, "Stille: " + juce::String (c.high, 3));
+            play (1.0, 125.0, 0.8, true);
+            juce::Thread::sleep (350);
+            expect (juce::exactlyEqual (levels.read (true)[0], 0.0), "Audio steht, Licht bleibt an");
+        }
+
         beginTest ("Takt: folgt dem Deck, Takteins bleibt Takteins, laeuft frei weiter");
         ControlRegistry r;
         registerAllControls (r);
@@ -787,11 +892,25 @@ struct LightTests : juce::UnitTest
             store ("light.exec.2.go");
             press ("light.clear");
         }
+        beginTest ("Show von 1.4.1 bekommt die Sound-Phaser auf freie Plaetze");
+        {
+            const auto old = juce::File::createTempFile ("licht-alt");
+            old.createDirectory();
+            { LightManager m (r, old); m.clearPhaser (firstSoundPhaser + 1); auto own = phaserTemplates()[0]; own.name = "Meiner"; m.setPhaser (firstSoundPhaser, own, true); }
+            { LightManager m (r, old); expect (m.getPhaser (firstSoundPhaser + 1).isEmpty(), "Geleerter Platz kommt wieder"); }
+            const auto file = old.getChildFile ("licht.json");
+            const auto text = file.loadFileAsString();
+            expect (text.contains ("\"phaserVorgaben\": 2"));
+            file.replaceWithText (text.replace ("\"phaserVorgaben\": 2", "\"phaserVorgaben\": 0"));
+            { LightManager m (r, old); expect (m.getPhaser (firstSoundPhaser).name == "Meiner" && m.getPhaser (firstSoundPhaser + 1).name == "Pegelanzeige"); }
+            old.deleteRecursively();
+        }
         beginTest ("Phaser ueberstehen Neustart, Loeschen laesst ein Standbild");
         {
             LightManager m (r, dir);
             m.clock = [&now] { return now; };
             expect (m.getPhaser (19).steps.size() == 2 && juce::exactlyEqual (m.getPhaser (12).size, 0.2) && m.getPhaser (0).name == "Lauflicht" && m.getPhaser (16).isEmpty());
+            expect (m.getPhaser (firstSoundPhaser) == phaserTemplates()[firstSoundPhaser]);
             const auto& v = m.getExecutor (0).cues[0].look.at (id[5]).at ("Pan");
             expect (v.fx == Fx { 13, 1, 2 } && v.preset == 1);
             m.goTo (0, 0);
@@ -901,6 +1020,11 @@ struct LightTests : juce::UnitTest
             };
             expect (compare() < 0.06, "Abweichung " + juce::String (compare(), 3) + " Schlaege");
             expect (light.getExecutor (0).current == 0, "Einsatz bei 0,5 s");
+            {
+                double loudest = 0.0;
+                for (int i = 0; i < 25; ++i) { play (0.02); loudest = juce::jmax (loudest, light.moment().beat.sound[3]); }
+                expect (loudest > 0.5, "Licht hoert das Deck nicht: " + juce::String (loudest, 2));
+            }
             play (1.0);
             expect (light.getExecutor (0).current == 1, "Einsatz bei 2 s");
             rig.engine->deck (0).seek (48000.0 * 20.35);
@@ -1201,17 +1325,17 @@ struct LightTests : juce::UnitTest
             expect (receiver.collect (150).empty());                        // Ausgabe ist zu Beginn aus
             r.get ("light.output").set (1.0);
             auto got = receiver.collect (1500);
-            expect (got.size() >= 4 && got.size() <= 6, juce::String (got.size()) + " Pakete");     // 3 Wiederholungen, dann alle 800 ms
+            expect (got.size() >= 45 && got.size() <= 62, juce::String (got.size()) + " Pakete");     // durchgehend 40 je Sekunde, auch ohne Änderung
             expect (! got.empty() && got[0][start] == 255 && got[0][start + 1] == 128);
             expect (out.getStatus().sending && out.getStatus().error.isEmpty());
             r.get ("light.blackout").set (1.0);
             got = receiver.collect (200);
-            expect (! got.empty() && got[0][start] == 0 && got[0][start + 1] == 128);
+            expect (! got.empty() && got.back()[start] == 0 && got.back()[start + 1] == 128);
             r.get ("light.blackout").set (0.0);
             receiver.collect (200);
             r.get ("light.output").set (0.0);
             got = receiver.collect (300);
-            expect (got.size() == (sacn ? 6u : 3u) && got.back()[start] == 0 && got.back()[start + 1] == 128);
+            expect (got.size() >= (sacn ? 6u : 3u) && got.size() <= (sacn ? 8u : 5u) && got.back()[start] == 0 && got.back()[start + 1] == 128);
             if (sacn && ! got.empty()) expectEquals ((int) got.back()[112], 0x40);
             expect (! out.getStatus().sending);
         }
@@ -1273,4 +1397,21 @@ int runFixtureTool (const juce::File& folder)
               << juce::String ((juce::Time::getMillisecondCounterHiRes() - start) / juce::jmax (1, ok + failed), 2) << " ms je Datei" << std::endl;
     for (auto& [r, n] : reasons) std::cout << n << " x " << r << std::endl;
     return 0;
+}
+
+/** Zeigt Netzwerkanschlüsse und antwortende Art-Net-Geräte. */
+int runNodeTool()
+{
+    for (auto& a : dj::light::NetAdapter::all()) std::cout << a.name << ": " << a.address << ", Broadcast " << a.broadcast << std::endl;
+    juce::String error;
+    const auto nodes = dj::light::findArtNodes (4000, [] { return false; }, error);
+    if (error.isNotEmpty()) std::cout << error << std::endl;
+    for (auto& n : nodes)
+    {
+        std::cout << n.address << "  " << n.shortName << " | " << n.longName << " | Universen:";
+        for (const int o : n.outputs) std::cout << " " << o;
+        std::cout << std::endl;
+    }
+    std::cout << nodes.size() << " Geraete" << std::endl;
+    return nodes.empty() ? 1 : 0;
 }

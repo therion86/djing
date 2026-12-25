@@ -821,16 +821,23 @@ struct ConnectionPage : juce::Component, juce::ListBoxModel, juce::ChangeListene
         c.sacn = protocol.getSelectedId() == 2;
         if (const int i = adapter.getSelectedId(); i == 1) c.adapter.clear();
         else if (i > 1) c.adapter = adapters[(size_t) i - 2].name;
+        if (switched) target.setText ({}, false);          // eine Art-Net-Adresse stünde dem Multicast von sACN im Weg
         c.target = target.getText();
         if (! switched) (c.sacn ? c.firstSacn : c.firstArtnet) = first.getText().getIntValue();
         const auto r = light.setConfig (c);
         message.setText (r.getErrorMessage(), juce::dontSendNotification);
         if (r.wasOk()) first.setText (juce::String (c.sacn ? light.getConfig().firstSacn : light.getConfig().firstArtnet), false);
+        update();
+        resized();
         repaint();
     }
     void update()
     {
         juce::String error;
+        const bool sacn = light.getConfig().sacn;           // hat keine Suche, der Node holt sich sein Universum selbst
+        find.setVisible (! sacn);
+        nodes.setVisible (! sacn);
+        target.setTextToShowWhenEmpty (sacn ? T8 ("leer lassen (Multicast)") : juce::String ("automatisch an alle"), colours::dimText);
         found = light.getNodes (error);
         find.setEnabled (! light.isSearching());
         find.setButtonText (light.isSearching() ? "Suche ..." : "Node suchen");
@@ -874,8 +881,11 @@ struct ConnectionPage : juce::Component, juce::ListBoxModel, juce::ChangeListene
         refreshAdapters.setBounds (r.removeFromLeft (110));
         target.setBounds (row().withWidth (200));
         first.setBounds (row().withWidth (80));
-        find.setBounds (row().withWidth (140));
-        nodes.setBounds (area.removeFromTop (110).withTrimmedLeft (190));
+        if (! light.getConfig().sacn)
+        {
+            find.setBounds (row().withWidth (140));
+            nodes.setBounds (area.removeFromTop (110).withTrimmedLeft (190));
+        }
         area.removeFromTop (gap);
         message.setBounds (area.removeFromTop (24));
         text = area;
@@ -885,22 +895,25 @@ struct ConnectionPage : juce::Component, juce::ListBoxModel, juce::ChangeListene
         auto area = getLocalBounds().reduced (16, 14);
         g.setColour (colours::text);
         g.setFont (uiFont (14.0f));
+        const bool sacn = light.getConfig().sacn;
         for (auto* t : { "Protokoll", "Netzwerkanschluss", "IP-Adresse des Nodes", "Erstes Universum im Netz", "Art-Net-Geräte" })
         {
+            if (sacn && juce::String (t).startsWith ("Art-Net")) break;
             g.drawText (T8 (t), area.removeFromTop (rowHeight).removeFromLeft (186), juce::Justification::centredLeft);
             area.removeFromTop (9);
         }
         g.setColour (colours::dimText);
         g.setFont (uiFont (13.0f));
-        g.drawFittedText (T8 ("Djing-Universum 1 wird als das hier angegebene Universum gesendet, Universum 2 als das nächste und so weiter. Am Node müssen dieselben Nummern eingestellt sein.\n"
-                              "Wähle den Anschluss, an dem der Node hängt, und trage möglichst seine IP-Adresse ein; ohne Adresse sendet Djing an alle Geräte im Netz. Doppelklick auf einen gefundenen Node übernimmt sie.\n"
-                              "grandMA3 Node: Er muss laut MA-Handbuch für Art-Net/sACN in Mode 2 stehen. Djing ist an diesem Gerät noch nicht geprüft."), text, juce::Justification::topLeft, 8);
+        const auto numbers = T8 ("Djing-Universum 1 wird als das hier angegebene Universum gesendet, Universum 2 als das nächste und so weiter. Am Node müssen dieselben Nummern eingestellt sein.\n");
+        const auto how = sacn ? T8 ("sACN braucht keine Suche und keine IP-Adresse: Wähle den Anschluss, an dem der Node hängt, und stelle den Node auf sACN. Er nimmt sich sein Universum selbst aus dem Netz.\n")
+                              : T8 ("Wähle den Anschluss, an dem der Node hängt, und trage möglichst seine IP-Adresse ein; ohne Adresse sendet Djing an alle Geräte im Netz. Doppelklick auf einen gefundenen Node übernimmt sie.\n");
+        g.drawFittedText (numbers + how + T8 ("grandMA3 onPC 4Port Node: auf Mode 2 (grandMA2) und sACN stellen, so ist er mit Djing geprüft. Über Art-Net ging die Lampe an diesem Node alle paar Sekunden kurz aus."), text, juce::Justification::topLeft, 8);
     }
 
     LightManager& light;
     juce::ComboBox protocol, adapter;
     juce::TextEditor target, first;
-    juce::TextButton refreshAdapters { "Neu suchen" }, find { "Node suchen" };
+    juce::TextButton refreshAdapters { "Aktualisieren" }, find { "Node suchen" };
     juce::ListBox nodes;
     juce::Label message;
     juce::Rectangle<int> text;

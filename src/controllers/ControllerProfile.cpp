@@ -9,6 +9,14 @@ const ControllerProfile::Input* ControllerProfile::find (const juce::String& id)
     return nullptr;
 }
 
+std::vector<int> ControllerProfile::inputReports() const
+{
+    std::vector<int> list;
+    for (auto& i : inputs)
+        if (const int id = i.report != 0 ? i.report : inputReport; std::find (list.begin(), list.end(), id) == list.end()) list.push_back (id);
+    return list;
+}
+
 bool ControllerProfile::parse (const juce::String& json, ControllerProfile& p, juce::String& error)
 {
     juce::var v;
@@ -36,6 +44,13 @@ bool ControllerProfile::parse (const juce::String& json, ControllerProfile& p, j
                 x.name = i["name"].toString();
                 x.offset = i["offset"];
                 x.mask = i["mask"];
+                x.report = i["report"];
+                x.shift = i["shift"];
+                x.steps = i.getProperty ("steps", x.steps);
+                x.touch = i["touch"];
+                static const juce::StringArray kinds { "button", "knob", "selector", "encoder", "wheel" };
+                const int kind = kinds.indexOf (i["kind"].toString());
+                x.kind = kind >= 0 ? (Input::Kind) kind : x.mask != 0 ? Input::Kind::button : Input::Kind::knob;
                 x.min = i.getProperty ("min", x.min);
                 x.max = i.getProperty ("max", x.max);
                 x.centre = i["centre"];
@@ -49,6 +64,8 @@ bool ControllerProfile::parse (const juce::String& json, ControllerProfile& p, j
             {
                 Output x;
                 x.offset = o["offset"];
+                x.report = o["report"];
+                x.layered = o["layered"];
                 x.element = o["element"].toString();
                 x.shift = o["shift"];
                 x.meter = o.getProperty ("meter", x.meter);
@@ -69,21 +86,50 @@ bool ControllerProfile::parse (const juce::String& json, ControllerProfile& p, j
 
 void HidDecoder::decode (const std::vector<std::uint8_t>& r, const std::function<void (const InputEvent&)>& f)
 {
-    if (r.empty() || r[0] != profile.inputReport)
+    if (r.empty())
         return;
+    using Kind = ControllerProfile::Input::Kind;
     // Zuerst alle Werte merken, Tasten vor Reglern melden: Shift wirkt so auf denselben Bericht.
     for (const bool buttons : { true, false })
         for (size_t i = 0; i < profile.inputs.size(); ++i)
         {
             const auto& in = profile.inputs[i];
             const auto at = (size_t) in.offset;
-            if ((in.mask != 0) != buttons || at + (buttons ? 0 : 1) >= r.size())
+            const size_t bytes = in.kind == Kind::knob ? 2 : in.kind == Kind::wheel ? 4 : 1;
+            if (r[0] != (in.report != 0 ? in.report : profile.inputReport) || (in.kind == Kind::button) != buttons || at + bytes > r.size())
                 continue;
             if (buttons)
             {
                 const int down = (r[at] & in.mask) != 0 ? 1 : 0;
                 if (std::exchange (last[i], down) != down)
                     f ({ in.id, (double) down, down, true });
+                continue;
+            }
+            if (in.kind == Kind::selector)
+            {
+                const int position = juce::jlimit (0, (int) in.max, r[at] >> in.shift & 3);
+                if (std::exchange (last[i], position) != position)
+                    f ({ in.id, position / in.max, position, false });
+                continue;
+            }
+            if (in.kind == Kind::encoder || in.kind == Kind::wheel)
+            {
+                // Zähler laufen über; der kürzere Weg gilt.
+                int moved = 0;
+                if (in.kind == Kind::encoder)
+                {
+                    const int now = r[at] >> in.shift & 15;
+                    moved = ((now - std::exchange (last[i], now)) & 15);
+                    if (moved > 7) moved -= 16;
+                }
+                else
+                {
+                    const auto now = (std::uint32_t) r[at] | (std::uint32_t) r[at + 1] << 8 | (std::uint32_t) r[at + 2] << 16 | (std::uint32_t) r[at + 3] << 24;
+                    moved = (int) (now - (std::uint32_t) std::exchange (last[i], (int) now));
+                }
+                if (known[i] && moved != 0)
+                    f ({ in.id, 0.0, 0, false, true, moved * in.steps });
+                known[i] = true;
                 continue;
             }
             const int raw = r[at] | r[at + 1] << 8;
@@ -155,6 +201,7 @@ std::vector<ControllerProfile> ControllerProfile::builtIn()
     const bool ok = parse (T8 (z1), list[0], error);
     jassert (ok);
     juce::ignoreUnused (ok);
+    list.push_back (makeKontrolS4Mk3());
     return list;
 }
 }

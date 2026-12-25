@@ -1,12 +1,16 @@
 #include "Rig.h"
 #include "audio/AudioDecoder.h"
+#include "audio/SoundLevels.h"
+#include "audio/TrackAnalyzer.h"
 #include "audio/TrackLoader.h"
+#include "core/ControlCatalog.h"
 #include "video/ClipPlayer.h"
 #include "video/VideoCompositor.h"
 #include "video/VideoEngine.h"
 #include <windows.h>
 #include <iostream>
 #include <map>
+#include <set>
 
 using namespace dj;
 
@@ -129,5 +133,75 @@ int runFormatTool (const juce::File& dir)
         std::cout << "oeffnen " << juce::String (opened, 0) << " ms, springen " << juce::String (sum / juce::jmax (1, 15 - missing), 0) << " (max " << juce::String (worst, 0) << ") ms, nicht richtig " << missing
                   << ", Wiedergabe zu spaet " << late << ", Vorschau " << (makeThumbnail (f, 64, 36).isValid() ? "ok" : "FEHLT") << ", Laenge " << juce::String (getVideoDuration (f), 2) << std::endl;
     }
+    return 0;
+}
+
+/** Misst "Licht nach Sound" an echten Songs (nur lesend): Wie viele Schläge trifft jedes Band, wie viele Anstiege liegen daneben? */
+int runSoundTool (const juce::StringArray& files)
+{
+    MediaFoundationScope scope;
+    ControlRegistry r;
+    registerAllControls (r);
+    std::cout << "Band: Anstiege/s | auf Achteln % | Viertel mit Anstieg % | leise..laut (10 %, 50 %, 90 %)" << std::endl;
+    double sum[2] {}; int songs = 0;
+    for (auto& name : files)
+    {
+        const juce::File file (name);
+        juce::String error;
+        auto decoder = AudioDecoder::open (file, error);
+        if (decoder == nullptr) { std::cout << name << ": " << error << std::endl; continue; }
+        const double rate = decoder->sampleRate();
+        const int n = juce::roundToInt (rate * 0.01);
+        SoundLevels levels (r);
+        levels.prepare (rate);
+        TrackAnalyzer analyzer (rate);
+        std::vector<float> left ((size_t) n), right ((size_t) n);
+        std::vector<SoundLevels::Levels> values[2];
+        for (int got; (got = decoder->read (left.data(), right.data(), n)) > 0 && values[0].size() < 24000;)
+        {
+            levels.process (left.data(), right.data(), got);
+            analyzer.process (left.data(), right.data(), got);
+            for (const bool free : { false, true }) values[free ? 1 : 0].push_back (levels.read (free));
+        }
+        const auto grid = analyzer.finish();
+        std::cout << "\n" << file.getFileNameWithoutExtension() << "  " << juce::String (grid.bpm, 1) << " BPM, " << values[0].size() / 100 << " s" << std::endl;
+        if (grid.bpm <= 0.0) continue;
+        ++songs;
+        const double beat = 60.0 / grid.bpm;
+        for (const int mode : { 0, 1 })
+            for (int b = 0; b < SoundLevels::numBands; ++b)
+            {
+                std::vector<double> rises, sorted;
+                double low = 0.0; bool up = false;
+                for (size_t i = 0; i < values[mode].size(); ++i)
+                {
+                    const double v = values[mode][i][(size_t) b];
+                    sorted.push_back (v);
+                    if (! up && v > low + 0.25) { rises.push_back ((double) i * 0.01); up = true; low = v; }
+                    else if (up) { if (v < low - 0.1) { up = false; low = v; } else low = juce::jmax (low, v); }
+                    else low = juce::jmin (low, v);
+                }
+                std::sort (sorted.begin(), sorted.end());
+                const double seconds = (double) values[mode].size() * 0.01;
+                int onGrid = 0;
+                std::set<int> hit;
+                for (const double t : rises)
+                {
+                    const double eighths = (t - 0.02 - grid.firstBeat) / (beat * 0.5);
+                    if (std::abs (eighths - std::round (eighths)) * beat * 0.5 < 0.05) ++onGrid;
+                    const double quarters = (t - 0.02 - grid.firstBeat) / beat;
+                    if (std::abs (quarters - std::round (quarters)) * beat < 0.06) hit.insert (juce::roundToInt (quarters));
+                }
+                const auto at = [&] (double p) { return juce::String (sorted[(size_t) (p * (double) (sorted.size() - 1))], 2); };
+                const double covered = 100.0 * (double) hit.size() * beat / seconds;
+                if (b == 0) sum[mode] += covered;
+                juce::String profile;           // Anstiege je 10 Sekunden
+                for (double t0 = 0.0; t0 < seconds; t0 += 10.0) profile << " " << (int) std::count_if (rises.begin(), rises.end(), [t0] (double t) { return t >= t0 && t < t0 + 10.0; });
+                static const char* const names[] { "Bass ", "Mitte", "Hoehe", "Mix  " };
+                std::cout << (mode == 0 ? "  ruhig " : "  frei  ") << names[b] << " " << juce::String ((double) rises.size() / seconds, 2) << "/s | " << (rises.empty() ? 0 : 100 * onGrid / (int) rises.size()) << " | "
+                          << juce::roundToInt (covered) << " | " << at (0.1) << " " << at (0.5) << " " << at (0.9) << " |" << profile << std::endl;
+            }
+    }
+    if (songs > 0) std::cout << "\nBass im Mittel, Viertel getroffen: ruhig " << juce::roundToInt (sum[0] / songs) << " %, frei " << juce::roundToInt (sum[1] / songs) << " %" << std::endl;
     return 0;
 }

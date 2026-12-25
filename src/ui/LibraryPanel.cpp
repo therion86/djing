@@ -181,8 +181,7 @@ LibraryPanel::LibraryPanel (ControlRegistry& r, AudioServices& a, SettingsManage
     for (int d = 0; d < AudioEngine::numDecks; ++d)
         subscriptions.push_back (r.subscribe (deckId (d, "load"), [this, d] (double v)
         {
-            if (const int row = table.getSelectedRow(); v >= 0.5 && row >= 0 && row < (int) rows.size())
-                load (d, rows[(size_t) row]);
+            if (v >= 0.5) loadSelected (d);         // ein laufendes Deck bleibt geschützt
         }));
     library.addChangeListener (this);
 
@@ -412,6 +411,16 @@ void LibraryPanel::load (int deck, std::int64_t id)
     if (deck >= 2)
         registry.get ("ui.fourdecks").set (1.0);
     audio.loader.load (deck, t->file());
+}
+
+void LibraryPanel::loadSelected (int deck)
+{
+    const int row = table.getSelectedRow();
+    juce::String problem;
+    if (row < 0 || row >= (int) rows.size()) problem = T8 ("Erst einen Song in der Bibliothek wählen.");
+    else if (! juce::exactlyEqual (audio.engine.deck (deck).getPosition().framesPerSecond, 0.0)) problem = "Deck " + deckLetter (deck) + T8 (" läuft - zum Laden erst anhalten.");
+    else return load (deck, rows[(size_t) row]);
+    if (library.onMessage) library.onMessage (problem);
 }
 
 void LibraryPanel::loadToFreeDeck (int row)

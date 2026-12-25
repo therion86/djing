@@ -14,6 +14,8 @@ struct InputEvent
     double value = 0.0;         // 0..1; Tasten 0 oder größer
     int raw = 0;                // MIDI-Rohwert, für relative Drehgeber
     bool button = false;
+    bool relative = false;      // Drehgeber oder Jogwheel eines HID-Profils: Bewegung steht in steps
+    double steps = 0.0;
 };
 
 enum class BindingMode { button, absolute, relative };
@@ -35,6 +37,9 @@ struct Binding
     bool feedback = true;       // LED bzw. Motorfader nachführen
     bool motor = false;
     int ledOn = 127, ledOff = 0;
+    bool follow = false;        // Deck 1/2 wird zu Deck 3/4, solange die Seite des Controllers umgeschaltet ist
+    juce::String when;          // gilt nur, solange diese Funktion den Wert "is" hat, z. B. Pad-Modi
+    int is = 0;
 
     bool operator== (const Binding&) const = default;
     juce::var toVar() const;
@@ -77,7 +82,7 @@ public:
     Binding result;
 
 private:
-    struct Entry { double value; int raw; bool button; double ms; };
+    struct Entry { double value; int raw; bool button, relative; double ms; };
     std::vector<std::pair<juce::String, std::vector<Entry>>> seen;
     double last = 0.0;
 };
@@ -103,19 +108,24 @@ public:
     /** Lässt alle gehaltenen Tasten los, z. B. beim Abziehen. */
     void releaseAll();
     bool isShift() const { return shiftControl.isOn(); }
+    /** Zuordnung i gilt im aktuellen Pad-Modus. */
+    bool isActive (size_t i) const;
+    /** Funktion, die Zuordnung i gerade steuert (nach Deck-Umschaltung). */
+    Control& getTarget (size_t i) const;
 
 private:
-    struct State { double last = -1.0, written = -1.0, pending = 0.0; bool engaged = false, held = false; };
-    void press (const Binding&, State&);
+    struct State { double last = -1.0, written = -1.0, pending = 0.0; bool engaged = false; Control* held = nullptr; };
+    struct Target { Control *control = nullptr, *other = nullptr, *side = nullptr, *when = nullptr; };
+    void press (const Binding&, State&, Control&);
     void release (const Binding&, State&);
-    void absolute (const Binding&, State&, double value, bool adopt);
-    void relative (const Binding&, State&, int steps);
+    void absolute (const Binding&, State&, Control&, double value, bool adopt);
+    void relative (const Binding&, State&, Control&, double steps);
 
     ControlRegistry& registry;
     JogTarget& jog;
     Control& shiftControl;
     Bindings bindings;
-    std::vector<Control*> targets;
+    std::vector<Target> targets;
     std::vector<State> states;
 };
 }

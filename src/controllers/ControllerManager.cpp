@@ -14,9 +14,10 @@ struct ControllerManager::Device : juce::MidiInputCallback
         midiIn.reset();
         if (hid != nullptr)
         {
-            HidDevice::Report off ((size_t) juce::jmax (1, hid->outputLength()), 0);
-            off[0] = (std::uint8_t) profile.outputReport;
-            hid->write (off);
+            for (auto& r : lastReports)
+                hid->write ({ (std::uint8_t) r.first });
+            for (auto& r : profile.rings)
+                hid->write ({ (std::uint8_t) r.report, (std::uint8_t) r.index }, ringKey (r));
             hid.reset();
         }
         mapping.releaseAll();
@@ -26,6 +27,8 @@ struct ControllerManager::Device : juce::MidiInputCallback
     {
         midiDecoder.decode (m.getRawData(), m.getRawDataSize(), [this] (const InputEvent& e) { manager.process (*this, e, false); });
     }
+
+    static int ringKey (const ControllerProfile::Ring& r) { return r.report * 256 + r.index; }
 
     void send (const juce::MidiMessage& m)
     {
@@ -48,8 +51,17 @@ struct ControllerManager::Device : juce::MidiInputCallback
     std::unique_ptr<HidDecoder> hidDecoder;
     std::map<juce::String, double> learnBase;
     std::map<juce::String, int> leds;           // zuletzt gesendet
-    HidDevice::Report lastReport;
+    std::vector<std::vector<size_t>> ledBindings;       // je LED die Zuordnungen ihres Elements; leer = neu bilden
+    std::map<int, HidDevice::Report> lastReports, lastRings;
     std::function<void (const juce::MidiMessage&)> sent;
+    std::function<void (const HidDevice::Report&)> hidSent;     // Test ohne Hardware
+    bool isHid() const { return hidDecoder != nullptr; }
+    int outputLength() const { return hid != nullptr ? juce::jmax (1, hid->outputLength()) : 128; }
+    void write (const HidDevice::Report& r, int reportKey = 0)
+    {
+        if (hid != nullptr) hid->write (r, reportKey);
+        if (hidSent) hidSent (r);
+    }
     std::unique_ptr<juce::MidiOutput> midiOut;
     std::unique_ptr<HidDevice> hid;
     std::unique_ptr<juce::MidiInput> midiIn;
@@ -61,6 +73,18 @@ ControllerManager::ControllerManager (ControlRegistry& r, AudioEngine& e, TrackL
     for (int d = 0; d < AudioEngine::numDecks; ++d)
         registry.markImplemented (deckId (d, "jog*"));
     loadProfiles();
+    for (int d = 0; d < AudioEngine::numDecks; ++d)
+        for (int i = 0; i < numHotCues; ++i)
+            subscriptions.push_back (registry.subscribe (deckId (d, "hotcue.clear." + juce::String (i + 1)), [this, d, i] (double v)
+            {
+                if (const auto track = loader.getTrack (d); v >= 0.5 && track != nullptr && track->meta.hotCues[(size_t) i].load() >= 0.0)
+                {
+                    track->meta.hotCues[(size_t) i] = -1.0;
+                    track->meta.changed();
+                }
+            }));
+    for (auto* id : { "controller.deck.left", "controller.deck.right" })
+        subscriptions.push_back (registry.subscribe (id, [this] (double v) { if (v >= 0.5) registry.get ("ui.fourdecks").set (1.0); }));
     learnSubscription = registry.subscribe ("controller.learn", [this] (double v) { setLearnMode (v >= 0.5); });
     startTimerHz (30);
 }
@@ -208,6 +232,9 @@ void ControllerManager::connect (std::unique_ptr<Device> device)
 {
     auto& d = *devices.emplace_back (std::move (device));
     loadMapping (d);
+    int first = -1000;                          // vor allen anderen Ausgaben
+    for (auto& r : d.profile.startReports)
+        d.write (r, first++);
 
     if (d.hid != nullptr)
     {
@@ -215,8 +242,9 @@ void ControllerManager::connect (std::unique_ptr<Device> device)
         bool playing = false;
         for (int i = 0; i < AudioEngine::numDecks; ++i)
             playing = playing || registry.get (deckId (i, "play")).isOn();
-        if (HidDevice::Report r; d.hid->readInput (d.profile.inputReport, r))
-            d.hidDecoder->decode (r, [this, &d, playing] (const InputEvent& e) { if (! e.button) process (d, e, ! playing); });
+        for (const int id : d.profile.inputReports())
+            if (HidDevice::Report r; d.hid->readInput (id, r))
+                d.hidDecoder->decode (r, [this, &d, playing] (const InputEvent& e) { if (! e.button) process (d, e, ! playing); });
 
         const auto weak = std::weak_ptr<bool> (alive);
         d.hid->start ([this, &d] (const HidDevice::Report& r) { d.hidDecoder->decode (r, [this, &d] (const InputEvent& e) { process (d, e, false); }); },
@@ -264,7 +292,7 @@ std::vector<ControllerManager::DeviceInfo> ControllerManager::getDevices() const
     for (auto& d : devices)
     {
         const auto count = d->mapping.getBindings().size();
-        list.push_back ({ d->key, juce::String (d->hid != nullptr ? "HID" : "MIDI") + " verbunden, " + (d->customised ? "eigene Belegung" : d->hasProfile ? "Profil-Belegung" : "noch ohne Belegung")
+        list.push_back ({ d->key, juce::String (d->isHid() ? "HID" : "MIDI") + " verbunden, " + (d->customised ? "eigene Belegung" : d->hasProfile ? "Profil-Belegung" : "noch ohne Belegung")
                                       + (count > 0 ? ", " + juce::String (count) + " Zuordnungen" : juce::String()),
                           d->note, true, d->customised, d->hasProfile });
     }
@@ -291,11 +319,14 @@ void ControllerManager::process (Device& d, const InputEvent& e, bool adopt)
             // Die Shift-Taste bleibt beim Anlernen Shift.
             const auto& all = d.mapping.getBindings();
             const bool isShiftKey = std::any_of (all.begin(), all.end(), [&e] (auto& b) { return b.source == e.source && b.target == "controller.shift"; });
+            const auto* element = d.profile.find (e.source);
+            if (element != nullptr && element->touch)
+                return;
             if (! isShiftKey)
             {
                 if (learnDevice != nullptr && learnDevice != &d)
                     return;
-                if (d.hid != nullptr && ! e.button)
+                if (d.isHid() && ! e.button && ! e.relative)
                 {
                     // Zittern anderer Regler darf nicht gelernt werden.
                     const double base = d.learnBase.try_emplace (e.source, before).first->second;
@@ -372,6 +403,13 @@ void ControllerManager::finishLearning()
         detector.reset();
     }
     b.target = std::exchange (learnTarget, {});
+    for (auto& x : device->mapping.getBindings())
+        if (x.source == b.source)
+        {
+            // Ein Pad behält seinen Modus, ein Deck-Element die Umschaltung.
+            if (x.when.isNotEmpty()) { b.when = x.when; b.is = juce::roundToInt (registry.get (x.when).get()); }
+            b.follow = b.follow || (x.follow && x.target.startsWith ("deck.") && b.target.startsWith (x.target.substring (0, 7)));
+        }
     const auto& spec = registry.get (b.target).spec;
     if (b.target.endsWith (".jog") && b.mode != BindingMode::relative)
     {
@@ -383,7 +421,7 @@ void ControllerManager::finishLearning()
     juce::String replaced;
     std::erase_if (bindings, [&] (auto& x)
     {
-        if (x.source != b.source || x.shift != b.shift) return false;
+        if (x.source != b.source || x.shift != b.shift || x.when != b.when || x.is != b.is) return false;
         if (x.target != b.target) replaced = registry.get (x.target).spec.name;
         return true;
     });
@@ -410,6 +448,7 @@ void ControllerManager::setBindings (const juce::String& key, Bindings b)
     }
     d->customised = true;
     d->leds.clear();
+    d->ledBindings.clear();
     saveMapping (*d);
     sendChangeMessage();
 }
@@ -435,6 +474,7 @@ void ControllerManager::loadMapping (Device& d)
     }
     const juce::ScopedLock sl (d.lock);
     d.mapping.setBindings (bindingsFromVar (source, registry));
+    d.ledBindings.clear();
 }
 
 static juce::Result writeMapping (const juce::File& f, const juce::String& key, const Bindings& b)
@@ -509,6 +549,8 @@ juce::String ControllerManager::getLastSignal (const juce::String& key) const
     { const juce::ScopedLock sl (d->lock); e = d->lastSignal; }
     if (e.source.isEmpty())
         return {};
+    if (e.relative)
+        return describe (key, e.source) + (e.steps > 0.0 ? T8 (": vorwärts") : T8 (": zurück"));
     return describe (key, e.source) + ": " + (e.button ? (e.value > 0.0 ? T8 ("gedrückt") : "losgelassen") : juce::String (e.value * 100.0, 1) + " %");
 }
 
@@ -543,33 +585,10 @@ void ControllerManager::updateFeedback (Device& d)
     const auto& bindings = d.mapping.getBindings();         // wird nur auf diesem Thread geändert
     const bool shift = d.mapping.isShift();
 
-    if (d.hid != nullptr && ! d.profile.outputs.empty())
+    if (d.isHid())
     {
-        HidDevice::Report r ((size_t) d.hid->outputLength(), 0);
-        r[0] = (std::uint8_t) d.profile.outputReport;
-        for (auto& o : d.profile.outputs)
-        {
-            if (o.offset >= (int) r.size())
-                continue;
-            int value = 0;
-            if (o.meter >= 0)
-            {
-                const float peak = o.meter < AudioEngine::numDecks ? meters[(size_t) o.meter] : 0.0f;
-                value = juce::Decibels::gainToDecibels (peak, -100.0f) >= (float) o.threshold ? o.on : o.off;
-            }
-            else
-            {
-                for (auto& b : bindings)
-                    if (b.source == o.element && b.shift == o.shift && b.feedback)
-                        value = feedbackValue (b.target) >= 0.5 ? o.on : o.off;
-            }
-            r[(size_t) o.offset] = (std::uint8_t) value;
-        }
-        if (r != d.lastReport)
-        {
-            d.hid->write (r);
-            d.lastReport = std::move (r);
-        }
+        updateHidOutput (d, shift);
+        updateRings (d);
         return;
     }
     if (d.midiOut == nullptr && ! d.sent)
@@ -611,6 +630,87 @@ void ControllerManager::updateFeedback (Device& d)
         {
             d.send (juce::MidiMessage::controllerEvent (channel, number, out >> 7));
             d.send (juce::MidiMessage::controllerEvent (channel, number + 32, out & 127));
+        }
+    }
+}
+
+void ControllerManager::updateHidOutput (Device& d, bool shift)
+{
+    const auto& bindings = d.mapping.getBindings();
+    const auto& outputs = d.profile.outputs;
+    if (d.ledBindings.empty())
+        for (auto& o : outputs)
+        {
+            auto& list = d.ledBindings.emplace_back();
+            for (size_t i = 0; i < bindings.size() && o.meter < 0; ++i)
+                if (bindings[i].source == o.element && bindings[i].feedback && bindings[i].mode == BindingMode::button) list.push_back (i);
+        }
+
+    std::map<int, HidDevice::Report> reports;
+    for (size_t n = 0; n < outputs.size(); ++n)
+    {
+        const auto& o = outputs[n];
+        const int id = o.report != 0 ? o.report : d.profile.outputReport;
+        auto& r = reports[id];
+        if (r.empty())
+        {
+            r.assign ((size_t) d.outputLength(), 0);
+            r[0] = (std::uint8_t) id;
+        }
+        if (o.offset >= (int) r.size())
+            continue;
+        int value = 0;
+        if (o.meter >= 0)
+        {
+            const float peak = o.meter < AudioEngine::numDecks ? meters[(size_t) o.meter] : 0.0f;
+            value = juce::Decibels::gainToDecibels (peak, -100.0f) >= (float) o.threshold ? o.on : o.off;
+        }
+        else
+        {
+            const auto& list = d.ledBindings[n];
+            const bool wanted = o.shift || (o.layered && shift && std::any_of (list.begin(), list.end(), [&] (size_t i) { return bindings[i].shift && d.mapping.isActive (i); }));
+            for (const auto i : list)
+            {
+                const auto& b = bindings[i];
+                if (b.shift != wanted || ! d.mapping.isActive (i))
+                    continue;
+                const double now = feedbackValue (d.mapping.getTarget (i).spec.id);
+                const bool lit = b.action == ButtonAction::set ? std::abs (now - b.amount) < 0.01 : now >= 0.5;
+                static const Binding standard;      // eigene LED-Werte einer Zuordnung gehen vor
+                value = lit ? (b.ledOn != standard.ledOn ? b.ledOn : o.on) : (b.ledOff != standard.ledOff ? b.ledOff : o.off);
+            }
+        }
+        r[(size_t) o.offset] = (std::uint8_t) value;
+    }
+    for (auto& [id, r] : reports)
+        if (auto& last = d.lastReports[id]; r != last)
+        {
+            d.write (r);
+            last = std::move (r);
+        }
+}
+
+void ControllerManager::updateRings (Device& d)
+{
+    const auto& bindings = d.mapping.getBindings();
+    for (auto& ring : d.profile.rings)
+    {
+        int deck = -1;
+        for (size_t i = 0; i < bindings.size() && deck < 0; ++i)
+            if (bindings[i].source == ring.source && bindings[i].target.endsWith (".jog") && ! bindings[i].shift && d.mapping.isActive (i))
+                deck = d.mapping.getTarget (i).spec.id.substring (5, 6).getIntValue() - 1;
+        HidDevice::Report r { (std::uint8_t) ring.report, (std::uint8_t) ring.index, 0, 0, 0, 0 };
+        if (deck >= 0 && loader.getTrack (deck) != nullptr)
+        {
+            const auto p = engine.deck (deck).getPosition();
+            const double turns = p.trackRate > 0.0 ? p.frame / p.trackRate / 1.8 : 0.0;
+            const int position = juce::jlimit (0, ring.positions - 1, (int) ((turns - std::floor (turns)) * ring.positions));
+            r = { r[0], r[1], 2, (std::uint8_t) (position & 255), (std::uint8_t) (position >> 8), (std::uint8_t) ring.colours[deck < 2 ? 0 : 1] };
+        }
+        if (auto& last = d.lastRings[ring.index]; r != last)
+        {
+            d.write (r, Device::ringKey (ring));
+            last = std::move (r);
         }
     }
 }
@@ -681,6 +781,21 @@ void ControllerManager::addVirtualDevice (const juce::String& name, std::functio
     auto d = std::make_unique<Device> (*this, name);
     d->sent = std::move (sent);
     connect (std::move (d));
+}
+
+void ControllerManager::addVirtualHid (const ControllerProfile& profile, std::function<void (const HidDevice::Report&)> sent)
+{
+    auto d = std::make_unique<Device> (*this, profile.name);
+    d->profile = profile;
+    d->hasProfile = true;
+    d->hidSent = std::move (sent);
+    d->hidDecoder = std::make_unique<HidDecoder> (d->profile);
+    connect (std::move (d));
+}
+
+void ControllerManager::injectHid (const juce::String& device, const HidDevice::Report& r)
+{
+    if (auto* d = find (device)) d->hidDecoder->decode (r, [this, d] (const InputEvent& e) { process (*d, e, false); });
 }
 
 void ControllerManager::injectMidi (const juce::String& device, const juce::MidiMessage& m)

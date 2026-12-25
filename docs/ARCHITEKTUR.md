@@ -81,10 +81,10 @@ Ein `Mapping` ist ein reiner Datensatz (Ausgänge, Flächen, Masken), der mit de
 ## Licht
 
 `LightManager` (Message-Thread) besitzt Patch, Lampenbibliothek und Auswahl und übergibt `DmxOutput` nach jeder Änderung eine unveränderliche `LightScene`.
-`DmxOutput` rechnet und sendet auf eigenem Thread mit höchstens 40 Bildern/s. Der Audio-Thread kennt ihn nicht.
+`DmxOutput` rechnet und sendet auf eigenem Thread mit 40 Bildern/s. Der Audio-Thread kennt ihn nicht.
 
 - **Wege ins Netz:** Art-Net 4 und sACN (E1.31) selbst geschrieben, je ein Paketformat, daher keine Zusatzbibliothek. Winsock direkt, weil JUCE den Netzwerkanschluss für Multicast nicht wählen lässt.
-- **Sendetakt:** Geänderte Universen sofort, danach drei Wiederholungen (UDP kann Pakete verlieren), dann alle 800 ms.
+- **Sendetakt:** Alle belegten Universen durchgehend mit 40 Bildern/s, auch ohne Änderung (bis 1.4.1 nur alle 800 ms, was die Standards erlauben).
 - **Sicherheit:** Master, Blackout, Ausgabe und Strobosperre liest der Sende-Thread direkt aus der Registry. Ausgabe und Stroboskop sind beim Start aus. Beim Ausschalten und Beenden dunkelt er ab, ohne Moving Heads zu bewegen; sACN meldet sich ab.
 - **Lampe:** Ein Modus ist eine Liste von Kanälen mit Funktionsbereichen (GDTF-Attribute). Gespeichert ist je Kanal der DMX-Rohwert, erst `render()` rechnet Master, Blackout und Umkehrung ein. Lampen ohne Dimmerkanal dimmt Djing über die Farben.
 - **Strobosperre:** Werte in einem Bereich mit "Strobe" im Attribut werden durch den offenen Shutter ersetzt. Blitzprogramme in Bereichen ohne diese Kennzeichnung (z. B. "Auto") erkennt Djing nicht.
@@ -100,6 +100,7 @@ Ein `Mapping` ist ein reiner Datensatz (Ausgänge, Flächen, Masken), der mit de
 - **Phaser** (`Phaser.h`): Schritte mit Bedienwerten statt DMX-Werten, daher passt ein Phaser auf jede Lampe. Handwerte, Presets und Cues speichern nur Grundwert, Platz und Stellung der Lampe (`Fx`). `makeWave` rechnet das je Kanal in eine unveränderliche `Wave` um, der Sende-Thread wertet sie je Bild aus. Er braucht dafür weder Oberfläche noch Sperren außer der kurzen in `Tempo`.
 - **Blitzgrenze:** `Wave::at` halbiert ohne Strobe-Freigabe das Tempo, bis höchstens drei Blitze je Sekunde bleiben. Halbieren hält das Licht auf dem Beat.
 - **Takt:** `LightSync` liest alle 25 ms Position und Tempo des tonangebenden Decks, zieht die Audio-Latenz ab und stellt `Tempo` nach. Dazwischen rechnet der Sende-Thread selbst weiter. Der Audio-Thread ist unbeteiligt, er veröffentlicht nur wie bisher seine Position.
+- **Sound** (`audio/SoundLevels.h`): Der Audio-Thread misst am fertigen Mix (ohne die Decks einzeln zu kennen) alle 10 ms die Lautstärke von vier Bereichen mit vier einfachen Filtern und veröffentlicht die Ergebnisse als Atomics, ohne Sperren und Speicher. Bei Bass, Mitten und Höhen zählt der Anstieg innerhalb von 60 ms, gemessen an den kräftigsten Anstiegen der letzten Sekunden (2,5 s Halbwertszeit); ein durchgehender Basston verdeckt die Kick damit nicht. Der frühere Vergleich der reinen Lautstärke mit dem lautesten Wert ließ das Licht bei echten Songs stehen. Ohne Schläge folgen Bass und Mitten nach einer Sekunde gedämpft dem Gesamtpegel, der zwischen leisester und lautester Stelle der letzten Sekunden in dB gerechnet wird. Je Pegel gibt es eine freie und eine ruhige Fassung; die ruhige beginnt höchstens alle 0,34 s einen Anstieg und gilt ohne Strobe-Freigabe. `Tempo::at` legt sie dem Takt bei, `Wave::at` benutzt bei `Drive` ungleich `beat` den Pegel statt der Taktposition. Steht das Audiogerät, sind alle Pegel null. Bei externem Mixer zählt die Summe der Decks, weil Djing die Fader dort nicht kennt.
 - **Licht zum Song:** Einsätze liegen in der Tabelle `track_lights` (Datenbank-Version 4) und verweisen auf die feste `Cue::id`, nicht auf die Nummer; Umsortieren schadet also nicht. `SongFollower` leitet den Zustand allein aus der Songposition ab, Sprünge brauchen keinen Sonderfall.
 - **Layouts** (`Layout.h`): Reine Daten auf einer gedachten Fläche von 1600 × 900. Tasten speichern nur eine Control-ID, deshalb passt jede vorhandene und künftige Funktion ohne Sonderfall darauf. Die Seite zeichnet Lampen selbst statt als eigene Komponenten und erneuert nur Lampen, deren Farbe sich geändert hat; verdeckt rechnet sie nichts.
 - **Macros** sind Listen aus Control-ID, Wert und Pause. `advanceMacros` läuft im Timer des `LightManager` und verteilt nach jedem Schritt die Änderungen der Registry, sonst gälte deren feste Reihenfolge statt der des Macros. Während eines Schritts ist SPEICHERN wirkungslos, damit ein Macro nie etwas überschreibt. Strobe-Freigaben sind ausgeschlossen, Pausen unter 0,2 s auch.
@@ -119,6 +120,11 @@ LEDs und Motorfader führt der UI-Thread mit 30 Hz nach und sendet nur Änderung
 
 HID statt MIDI beim Kontrol Z1: So sind 12-Bit-Regler und LEDs ohne Umschalten des Geräts oder Traktor nutzbar. Das Gerät wird geteilt geöffnet.
 Beim Verbinden gelten die physischen Reglerstellungen sofort, danach verhindert Soft Takeover Sprünge.
+
+Ein Profil kann mehrere Ein- und Ausgabeberichte, Drehgeber, Räder und Schalter beschreiben. Drehgeber und Räder sind umlaufende Zähler, der erste Stand ist nur der Ausgangspunkt.
+Zuordnungen kennen zwei Zusätze: `follow` leitet Deck 1/2 auf 3/4 um, solange `controller.deck.left` bzw. `.right` an ist (Loslassen gilt dem ursprünglichen Deck);
+`when`/`is` beschränkt sie auf einen Pad-Modus (`controller.pads.left` bzw. `.right`). Beides wird mit der Belegung gespeichert.
+Das Profil des Kontrol S4 MK3 steht als Code in `KontrolS4Mk3.cpp`, weil beide Seiten gleich belegt, aber verschieden verdrahtet sind.
 
 Abgleich der Musikordner: Windows liefert Größe und Datum bereits mit der Verzeichnisliste (`FindFirstFileEx`, große Blöcke). Djing vergleicht sie mit
 der Datenbank und öffnet nur Dateien, die neu sind oder abweichen. Ordner werden parallel gelesen, Tags mit vier Threads, die Analyse mit bis zu vier

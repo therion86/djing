@@ -45,6 +45,8 @@ void registerAllControls (ControlRegistry& r)
 
         for (int i = 1; i <= numHotCues; ++i)
             add (deckId (d, "hotcue." + juce::String (i)), prefix + "Hot Cue " + juce::String (i), K::trigger, d < 2 ? 3 : 5);
+        for (int i = 1; i <= numHotCues; ++i)
+            add (deckId (d, "hotcue.clear." + juce::String (i)), prefix + "Hot Cue " + juce::String (i) + T8 (" löschen"), K::trigger, 13);
 
         const auto chPrefix = "Kanal " + deckLetter (d) + ": ";
         const int phase = d < 2 ? 2 : 5;
@@ -153,6 +155,8 @@ void registerAllControls (ControlRegistry& r)
     add ("light.bpm", T8 ("BPM des Lichts ohne laufenden Song"), K::continuous, 11, 40.0, 240.0, 120.0);
     add ("light.tap", T8 ("Takt des Lichts tippen"), K::trigger, 11);
     add ("light.songs", T8 ("Zum Song gespeichertes Licht starten"), K::toggle, 11, 0.0, 1.0, 1.0);
+    add ("light.sound.gain", T8 ("Licht nach Sound: Empfindlichkeit"), K::continuous, 12, 0.0, 1.0, 0.5);
+    add ("light.sound.fall", T8 ("Licht nach Sound: Abklingen (s)"), K::continuous, 12, 0.05, 1.5, 0.25);
     for (int i = 0; i < numLightLayouts; ++i) add (lightSlotId ("layout", i), "Licht-Layout " + juce::String (i + 1) + " zeigen", K::trigger, 12);
     for (int i = 0; i < numLightMacros; ++i)  add (lightSlotId ("macro", i), "Macro " + juce::String (i + 1) + " starten oder abbrechen", K::trigger, 12);
     for (int i = 0; i < numLightExecutors; ++i)
@@ -167,6 +171,10 @@ void registerAllControls (ControlRegistry& r)
 
     add ("controller.shift", "Shift (Controller)", K::trigger, 4);
     add ("controller.learn", "MIDI Learn", K::toggle, 4);
+    add ("controller.deck.left", "Controller links: Deck C statt A", K::toggle, 13);
+    add ("controller.deck.right", "Controller rechts: Deck D statt B", K::toggle, 13);
+    add ("controller.pads.left", "Controller links: Pad-Modus (Hot Cues, Loops, Clips, Licht)", K::stepped, 13, 0.0, 3.0);
+    add ("controller.pads.right", "Controller rechts: Pad-Modus (Hot Cues, Loops, Clips, Licht)", K::stepped, 13, 0.0, 3.0);
     add ("library.scroll", T8 ("Bibliothek blättern"), K::stepped, 4, -1.0e6, 1.0e6);
     add ("nowplaying.on", "Titelanzeige auf zweitem Bildschirm", K::toggle, 6);
 
@@ -174,6 +182,7 @@ void registerAllControls (ControlRegistry& r)
     add ("ui.fourdecks", "4 Decks anzeigen", K::toggle, 1);
     add ("ui.show.mixer", "Mixer anzeigen", K::toggle, 1, 0.0, 1.0, 1.0);
     add ("ui.show.effects", "Effekte anzeigen", K::toggle, 1, 0.0, 1.0, 1.0);
+    add ("ui.show.waves", "Wellenformen der Decks untereinander anzeigen", K::toggle, 13, 0.0, 1.0, 1.0);
     add ("ui.show.library", "Bibliothek anzeigen", K::toggle, 1, 0.0, 1.0, 1.0);
     add ("ui.show.video", "Video-Sektion anzeigen", K::toggle, 1);
     add ("ui.show.light", "Lichtfenster anzeigen", K::toggle, 9);

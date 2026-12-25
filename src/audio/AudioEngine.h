@@ -2,6 +2,7 @@
 #include <juce_audio_devices/juce_audio_devices.h>
 #include "DeckEngine.h"
 #include "MixerEngine.h"
+#include "SoundLevels.h"
 
 namespace dj
 {
@@ -15,6 +16,7 @@ public:
 
     DeckEngine& deck (int i) { return *decks[(size_t) i]; }
     MixerEngine& getMixer()  { return mixer; }
+    const SoundLevels& getSound() const { return sound; }
 
     int getMasterDeck() const noexcept { return publishedMaster.load(); }
 
@@ -47,6 +49,7 @@ private:
     const dsp::SincTables tables;
     std::array<std::unique_ptr<DeckEngine>, (size_t) numDecks> decks;
     MixerEngine mixer;
+    SoundLevels sound;
     std::atomic<int> masterPair { 0 }, phonesPair { -1 }, boothPair { -1 }, testRequest { -1 };
     std::array<std::atomic<int>, (size_t) numDecks> deckPairs {};
     int masterDeck = 0;                     // Tempo-Master für Sync

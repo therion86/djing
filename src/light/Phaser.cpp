@@ -93,6 +93,13 @@ const std::vector<Phaser>& phaserTemplates()
         add ("Acht", 8, 0, Curve::round, path ([] (double a) { return std::sin (a); }, [] (double a) { return 0.5 * std::sin (2.0 * a); })).size = 0.12;
         add ("Pan-Welle", 8, 1, Curve::soft, { { { { pan, 1.0 } } }, { { { pan, -1.0 } } } });
         add ("Tilt-Welle", 4, 1, Curve::soft, { { { { tilt, 1.0 } } }, { { { tilt, -1.0 } } } }).size = 0.1;
+        // Nach Sound: erster Schritt leise, letzter laut. Die Plätze davor bleiben für eigene Phaser frei.
+        list.resize (firstSoundPhaser);
+        const auto sound = [&add] (const char* name, Drive drive, double spread, Curve curve, std::vector<PhaserStep> steps) { add (name, 4, spread, curve, std::move (steps)).drive = drive; };
+        sound ("Bass-Puls", Drive::bass, 0, Curve::linear, { { { { dimmer, 0.05 } } }, { { { dimmer, 1.0 } } } });
+        sound ("Pegelanzeige", Drive::total, 1, Curve::linear, { { { { dimmer, 0.0 } } }, { { { dimmer, 1.0 } } } });
+        sound ("Höhen-Blitzen", Drive::highs, 0, Curve::linear, { { { { dimmer, 0.0 } } }, { { { dimmer, 1.0 } } } });
+        sound ("Bass-Farbe", Drive::bass, 0, Curve::linear, { colour (0, 0, 1, 1), colour (1, 0, 1, 1), colour (1, 0, 0, 1) });
         for (auto& p : list) p.tidy();
         return list;
     }();
@@ -122,10 +129,26 @@ double phaserOffset (const Phaser& p, int index, int count)
     return wrap (p.spread * i / n);
 }
 
+double Wave::atLevel (double level, bool strobe) const
+{
+    const size_t n = values.size();
+    const double x = juce::jlimit (0.0, 1.0, (level - offset) / juce::jmax (0.01, span));
+    if (n == 1) return values[0];
+    // Ohne Freigabe darf ein einzelner Anstieg nicht über mehrere helle Schritte blitzen.
+    const bool direct = ! strobe && flashes > 1;
+    const double place = x * (double) (direct ? 1 : n - 1);
+    const size_t k = juce::jmin (direct ? (size_t) 0 : n - 2, (size_t) place);
+    const double from = values[k], to = direct ? values.back() : values[k + 1], t = transitions[direct ? n - 1 : k + 1], u = place - (double) k;
+    double y = t <= 0.0 ? (u >= 0.5 ? 1.0 : 0.0) : juce::jlimit (0.0, 1.0, (u - 0.5) / t + 0.5);
+    if (curve != Curve::linear) y = 0.5 - 0.5 * std::cos (y * juce::MathConstants<double>::pi);
+    return from + (to - from) * y;
+}
+
 double Wave::at (const BeatNow& now) const
 {
     const size_t n = values.size();
     if (n == 0) return 0.0;
+    if (drive != Drive::beat) return atLevel (now.sound[(size_t) drive - 1], now.strobe);
     double length = juce::jmax (0.01, beats);
     if (! now.strobe && flashes > 0)
         while (now.bpm / 60.0 * flashes * (direction == Direction::bounce ? 2 : 1) / length > 3.0) length *= 2.0;
@@ -161,7 +184,10 @@ std::shared_ptr<const Wave> makeWave (const Fixture& f, int channel, const Phase
     w->curve = p.curve;
     w->direction = p.direction;
     w->beats = p.beats;
-    w->offset = phaserOffset (p, fx.index, fx.count);
+    w->drive = p.drive;
+    const bool mirrored = p.drive != Drive::beat && p.direction == Direction::backward;        // Pegel von der anderen Seite
+    w->offset = phaserOffset (p, mirrored ? juce::jmax (0, fx.count - 1 - fx.index) : fx.index, fx.count);
+    w->span = juce::jmin (1.0 - w->offset, 1.0 - 0.75 * juce::jmin (1.0, p.spread));
     auto probe = f;
     const auto rawOf = [&] (double v) -> double
     {
@@ -183,7 +209,7 @@ std::shared_ptr<const Wave> makeWave (const Fixture& f, int channel, const Phase
     // "Eine nach der anderen": Der erste Schritt dauert genau so lange wie der Abstand zur nächsten Lampe.
     double total = 0.0, first = p.steps[0].width;
     for (auto& s : p.steps) total += s.width;
-    if (p.solo && p.steps.size() > 1)
+    if (p.solo && p.drive == Drive::beat && p.steps.size() > 1)
     {
         const int blocks = juce::jmax (1, p.blocks), n = juce::jmax (1, (fx.count + blocks - 1) / blocks), wings = juce::jmax (1, juce::jmin (p.wings, n));
         const int places = juce::jmax (2, p.groups > 0 ? juce::jmin (p.groups, (n + wings - 1) / wings) : (n + wings - 1) / wings);
@@ -240,7 +266,15 @@ BeatNow Tempo::at (double nowMs) const
 {
     const std::scoped_lock l (lock);
     const double factor = std::exp2 (std::round (speed.get()) - 2.0);
-    return { beatAt (nowMs) * factor, bpm * factor, strobe.isOn() };
+    BeatNow b { beatAt (nowMs) * factor, bpm * factor, strobe.isOn() };
+    if (sound != nullptr) b.sound = sound (b.strobe);
+    return b;
+}
+
+void Tempo::setSound (std::function<std::array<double, 4> (bool)> f)
+{
+    const std::scoped_lock l (lock);
+    sound = std::move (f);
 }
 
 double Tempo::getBpm() const
@@ -257,6 +291,7 @@ juce::var phaserToVar (const Phaser& p)
     o->setProperty ("name", p.name);
     o->setProperty ("kurve", (int) p.curve);
     o->setProperty ("richtung", (int) p.direction);
+    o->setProperty ("antrieb", (int) p.drive);
     o->setProperty ("beats", p.beats);
     o->setProperty ("verteilung", p.spread);
     o->setProperty ("gruppen", p.groups);
@@ -286,6 +321,7 @@ Phaser phaserFromVar (const juce::var& v)
     p.name = v["name"].toString();
     p.curve = (Curve) juce::jlimit (0, 2, (int) v["kurve"]);
     p.direction = (Direction) juce::jlimit (0, 3, (int) v["richtung"]);
+    p.drive = (Drive) juce::jlimit (0, 4, (int) v["antrieb"]);
     p.beats = limited (v["beats"], 0.25, 128.0, 4.0);
     p.spread = limited (v["verteilung"], 0.0, 4.0, 1.0);
     p.groups = (int) v["gruppen"];

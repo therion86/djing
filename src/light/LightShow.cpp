@@ -704,6 +704,9 @@ void LightManager::loadShow (const juce::var& root)
     {
         phasers = {};
         each ("phaser", numLightPhasers, [this] (size_t i, const juce::var& v) { phasers[i] = phaserFromVar (v["phaser"]); });
+        if ((int) root["phaserVorgaben"] < 2)   // Show aus der Zeit vor den Sound-Phasern: freie Plätze damit füllen
+            for (size_t i = firstSoundPhaser; i < phaserTemplates().size(); ++i)
+                if (phasers[i].isEmpty()) phasers[i] = phaserTemplates()[i];
     }
     shownLayout = juce::jlimit (0, numLightLayouts - 1, (int) root["layout"] - 1);
     each ("layouts", numLightLayouts, [this] (size_t i, const juce::var& v)
@@ -750,6 +753,7 @@ void LightManager::saveShow (juce::DynamicObject& root) const
     for (size_t i = 0; i < phasers.size(); ++i)
         if (! phasers[i].isEmpty()) entry (list, i, phasers[i].name)->setProperty ("phaser", phaserToVar (phasers[i]));
     show->setProperty ("phaser", list);
+    show->setProperty ("phaserVorgaben", 2);
     list.clear();
     for (size_t i = 0; i < executors.size(); ++i)
         if (const auto& e = executors[i]; ! e.cues.empty())

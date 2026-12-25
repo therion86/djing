@@ -26,7 +26,7 @@ class LightSync : private juce::Timer
 {
 public:
     LightSync (ControlRegistry&, AudioEngine&, TrackLoader&, MusicLibrary&, NowPlaying&, LightManager&);
-    ~LightSync() override { stopTimer(); }
+    ~LightSync() override;
     std::function<double()> getAudioLatencyMs;
     void update();
 

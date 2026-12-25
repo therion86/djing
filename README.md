@@ -2,11 +2,11 @@
 
 Native DJ- und VJ-Software für Windows (C++20, JUCE 9).
 
-**Stand: Version 1.4.1, Phasen 1 bis 12 umgesetzt.** Vier Decks mit Beat-Sync, Hot Cues, Loops, Key Lock und Effekten sowie eine Musikbibliothek mit BPM- und Tonart-Analyse und Steuerung per MIDI- und HID-Controller. Dazu Videos, die den Songs folgen, eine Clip-Matrix mit drei Layern und eine Videoausgabe auf dem zweiten Bildschirm. Neu: Lichtsteuerung über Art-Net und sACN mit Patch, Import von GDTF und grandMA2, Gruppen, Presets, Cues, Executoren, Effekten im Takt (Phaser), Licht zum Song, frei gestaltbaren Layouts und Macros, noch nicht an echten Geräten geprüft.
+**Stand: Version 1.5.0, Phasen 1 bis 12 umgesetzt.** Vier Decks mit Beat-Sync, Hot Cues, Loops, Key Lock und Effekten sowie eine Musikbibliothek mit BPM- und Tonart-Analyse und Steuerung per MIDI- und HID-Controller. Dazu Videos, die den Songs folgen, eine Clip-Matrix mit drei Layern und eine Videoausgabe auf dem zweiten Bildschirm. Neu: Lichtsteuerung über Art-Net und sACN mit Patch, Import von GDTF und grandMA2, Gruppen, Presets, Cues, Executoren, Effekten nach Takt oder Sound (Phaser), Licht zum Song, frei gestaltbaren Layouts und Macros. Am echten Gerät geprüft ist davon die Ausgabe über sACN mit einem MA-Node und einer Lampe.
 
 ## Starten
 
-`Djing.exe` aus `dist/Djing-1.4.1/` starten. Sie braucht keine Installation und lässt sich auf einen anderen PC mit Windows 10 oder 11 (64 Bit) kopieren.
+`Djing.exe` aus `dist/Djing-1.5.0/` starten. Sie braucht keine Installation und lässt sich auf einen anderen PC mit Windows 10 oder 11 (64 Bit) kopieren.
 Bedienung: [docs/ANLEITUNG.md](docs/ANLEITUNG.md). Geprüfte Geräte und Grenzen: [docs/STATUS.md](docs/STATUS.md).
 
 ## Bauen
@@ -30,7 +30,7 @@ Im Terminal:
 ### Release auf GitHub
 
 1. Version in `CMakeLists.txt` erhöhen, in `CHANGELOG.md` einen Abschnitt dafür schreiben, committen und pushen.
-2. `scripts\release.ps1` starten. Es prüft alles und setzt den Tag, z. B. `v1.4.1`; mit `-Check` prüft es nur.
+2. `scripts\release.ps1` starten. Es prüft alles und setzt den Tag, z. B. `v1.5.0`; mit `-Check` prüft es nur.
 3. GitHub baut das Paket, testet es (ohne die Bildtests, dort gibt es keine Grafikkarte) und legt einen **Entwurf** an.
 4. Unter *Releases* den Entwurf ansehen und veröffentlichen.
 

@@ -110,9 +110,11 @@ bool HidDevice::readFeature (int id, Report& r) const
     return HidD_GetFeature (handle, r.data(), (ULONG) r.size()) != 0;
 }
 
-void HidDevice::write (const Report& r)
+void HidDevice::write (const Report& r, int key)
 {
-    { const juce::ScopedLock sl (lock); pending = r; pending.resize ((size_t) outputSize); hasPending = true; }
+    if (r.empty() || outputSize == 0)
+        return;
+    { const juce::ScopedLock sl (lock); auto& p = pending[key != 0 ? key : r[0]]; p = r; p.resize ((size_t) outputSize); }
     SetEvent (writeEvent);
 }
 
@@ -123,6 +125,7 @@ void HidDevice::run()
     writing.hEvent = CreateEventW (nullptr, TRUE, FALSE, nullptr);
     Report input ((size_t) inputSize), output;
     bool readActive = false, writeActive = false, lost = false;
+    int lastKey = std::numeric_limits<int>::min();
 
     const auto flush = [&]
     {
@@ -130,9 +133,14 @@ void HidDevice::run()
             return;
         {
             const juce::ScopedLock sl (lock);
-            if (! std::exchange (hasPending, false))
+            if (pending.empty())
                 return;
-            output = pending;
+            // Reihum, damit ein oft geänderter Bericht die anderen nicht verdrängt
+            auto next = pending.upper_bound (lastKey);
+            if (next == pending.end()) next = pending.begin();
+            lastKey = next->first;
+            output = std::move (next->second);
+            pending.erase (next);
         }
         ResetEvent (writing.hEvent);
         writeActive = WriteFile (handle, output.data(), (DWORD) output.size(), nullptr, &writing) || GetLastError() == ERROR_IO_PENDING;
@@ -168,9 +176,13 @@ void HidDevice::run()
     DWORD bytes = 0;
     if (! lost)
     {
-        if (writeActive && WaitForSingleObject (writing.hEvent, 200) == WAIT_OBJECT_0) writeActive = false;
-        flush();
-        if (writeActive) WaitForSingleObject (writing.hEvent, 200);
+        for (int i = 0; i < 16; ++i)
+        {
+            if (writeActive && WaitForSingleObject (writing.hEvent, 200) != WAIT_OBJECT_0) break;
+            writeActive = false;
+            flush();
+            if (! writeActive) break;
+        }
     }
     CancelIo (handle);
     if (readActive)  GetOverlappedResult (handle, &reading, &bytes, TRUE);

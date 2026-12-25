@@ -117,13 +117,15 @@ struct PhaserPage::ValueRow : juce::Component
 //==============================================================================
 PhaserPage::PhaserPage (ControlRegistry& r, LightManager& m)
     : registry (r), light (m), follow (r, "light.follow", "FOLGT DER MUSIK", colours::accent), tap (r, "light.tap", "TAP", colours::accent), songs (r, "light.songs", "LICHT ZUM SONG", colours::accent),
-      bpm (r, "light.bpm", {}, colours::accent, BoundSlider::Style::horizontal), speed (r, "light.speed", { T8 ("Tempo × ¼"), T8 ("Tempo × ½"), T8 ("Tempo × 1"), T8 ("Tempo × 2"), T8 ("Tempo × 4") }),
+      bpm (r, "light.bpm", {}, colours::accent, BoundSlider::Style::horizontal), soundGain (r, "light.sound.gain", {}, colours::accent, BoundSlider::Style::horizontal), soundFall (r, "light.sound.fall", {}, colours::accent, BoundSlider::Style::horizontal), speed (r, "light.speed", { T8 ("Tempo × ¼"), T8 ("Tempo × ½"), T8 ("Tempo × 1"), T8 ("Tempo × 2"), T8 ("Tempo × 4") }),
       preview (std::make_unique<Preview> (m))
 {
     setName ("Phaser");
     list.setRowHeight (22);
     prepare (name, "Name", 40);
     for (size_t i = 0; i < lengths.size(); ++i) beats.addItem (juce::String (lengths[i]).replaceCharacter ('.', ',') + (lengths[i] <= 1.0 ? " Schlag" : T8 (" Schläge")), (int) i + 1);
+    drive.addItemList ({ "Takt (BPM)", "Bass", "Mitten", T8 ("Höhen"), "Gesamter Sound" }, 1);
+    drive.setTooltip (T8 ("Was den Phaser bewegt. Bei Sound ist leise der erste und laut der letzte Schritt."));
     direction.addItemList ({ T8 ("vorwärts"), T8 ("rückwärts"), "hin und her", T8 ("zufällig") }, 1);
     curve.addItemList ({ "gerade", "weich", "rund (Kreise)" }, 1);
     addValue.setTextWhenNothingSelected (T8 ("Wert hinzufügen ..."));
@@ -158,6 +160,7 @@ PhaserPage::PhaserPage (ControlRegistry& r, LightManager& m)
     bind (width, [this] (Phaser& p, double v) { p.steps[(size_t) step].width = v / 100.0; });
     bind (transition, [this] (Phaser& p, double v) { p.steps[(size_t) step].transition = v / 100.0; });
     beats.onChange = [this] { if (const int i = beats.getSelectedId(); i > 0 && ! filling) change ([i] (Phaser& p) { p.beats = lengths[(size_t) i - 1]; }); };
+    drive.onChange = [this] { if (! filling) change ([this] (Phaser& p) { p.drive = (Drive) (drive.getSelectedId() - 1); }); };
     direction.onChange = [this] { if (! filling) change ([this] (Phaser& p) { p.direction = (Direction) (direction.getSelectedId() - 1); }); };
     curve.onChange = [this] { if (! filling) change ([this] (Phaser& p) { p.curve = (Curve) (curve.getSelectedId() - 1); }); };
     solo.onClick = [this] { change ([this] (Phaser& p) { p.solo = solo.getToggleState(); }); };
@@ -233,10 +236,10 @@ PhaserPage::PhaserPage (ControlRegistry& r, LightManager& m)
     prepareHint (message);
     viewport.setViewedComponent (&valueList, false);
     viewport.setScrollBarsShown (true, false);
-    captions = { { &name, "Name" }, { &beats, "Dauer" }, { &spread, "Phase" }, { &direction, "Richtung" }, { &curve, "Kurve" }, { &groups, "Gruppen" }, { &blocks, "Blöcke" }, { &wings, "Wings" }, { &size, "Ausschlag" },
+    captions = { { &name, "Name" }, { &drive, "Folgt" }, { &soundGain, "Empfindl." }, { &soundFall, "Abklingen" }, { &beats, "Dauer" }, { &spread, "Phase" }, { &direction, "Richtung" }, { &curve, "Kurve" }, { &groups, "Gruppen" }, { &blocks, "Blöcke" }, { &wings, "Wings" }, { &size, "Ausschlag" },
                  { &width, "Breite" }, { &transition, "Übergang" } };
     for (auto* c : std::initializer_list<juce::Component*> { &follow, &tap, &bpm, &speed, &songs, &list, &toggle, &copy, &original, &erase, preview.get(), &addStep, &removeStep, &take, &width, &transition, &viewport, &addValue,
-                                                             &name, &beats, &direction, &curve, &spread, &groups, &blocks, &wings, &size, &solo, &relative, &message }) addAndMakeVisible (c);
+                                                             &name, &beats, &direction, &curve, &spread, &groups, &blocks, &wings, &size, &solo, &relative, &message, &drive, &soundGain, &soundFall }) addAndMakeVisible (c);
     light.addChangeListener (this);
     show (0);
     startTimerHz (30);
@@ -253,6 +256,7 @@ void PhaserPage::timerCallback()
     if (! isShowing()) return;
     preview->repaint();
     repaint (bpmArea);
+    if (shown.drive != Drive::beat) repaint (levelArea);
 }
 
 void PhaserPage::changeListenerCallback (juce::ChangeBroadcaster*)
@@ -295,6 +299,7 @@ void PhaserPage::fill()
     const auto length = std::find_if (lengths.begin(), lengths.end(), [this] (double v) { return std::abs (v - shown.beats) < 0.001; });
     beats.setTextWhenNothingSelected (juce::String (shown.beats, 2) + T8 (" Schläge"));
     beats.setSelectedId (length != lengths.end() ? (int) (length - lengths.begin()) + 1 : 0, juce::dontSendNotification);
+    drive.setSelectedId ((int) shown.drive + 1, juce::dontSendNotification);
     direction.setSelectedId ((int) shown.direction + 1, juce::dontSendNotification);
     curve.setSelectedId ((int) shown.curve + 1, juce::dontSendNotification);
     spread.setValue (shown.spread * 360.0, juce::dontSendNotification);
@@ -307,9 +312,15 @@ void PhaserPage::fill()
     const auto parameters = shown.parameters();
     const bool moves = std::find (parameters.begin(), parameters.end(), 8) != parameters.end() || std::find (parameters.begin(), parameters.end(), 9) != parameters.end();
     for (auto* c : std::initializer_list<juce::Component*> { &toggle, &copy, &erase, &name, &beats, &direction, &curve, &spread, &groups, &blocks, &wings, &solo, &width, &transition }) c->setEnabled (used);
+    const bool bySound = shown.drive != Drive::beat;
+    drive.setEnabled (used);
+    beats.setEnabled (used && ! bySound);
+    solo.setEnabled (used && ! bySound);
+    width.setEnabled (used && ! bySound);
+    for (auto* c : { &soundGain, &soundFall }) c->setEnabled (used && bySound);
     size.setEnabled (used && moves && shown.relative);
     relative.setEnabled (used && moves);
-    original.setEnabled (index < (int) phaserTemplates().size());
+    original.setEnabled (index < (int) phaserTemplates().size() && ! phaserTemplates()[(size_t) index].isEmpty());
 
     step = juce::jlimit (0, juce::jmax (0, (int) shown.steps.size() - 1), step);
     while (stepButtons.size() > (int) shown.steps.size()) stepButtons.removeLast();
@@ -381,7 +392,9 @@ void PhaserPage::resized()
     auto right = area.removeFromRight (juce::jmax (330, area.getWidth() * 2 / 5));
     area.removeFromRight (14);
     const auto line = [&right] { auto l = right.removeFromTop (rowHeight); right.removeFromTop (gap + 2); return l.withTrimmedLeft (80); };
-    for (auto* c : std::initializer_list<juce::Component*> { &name, &beats, &spread, &direction, &curve, &groups, &blocks, &wings, &solo, &relative, &size }) c->setBounds (line());
+    for (auto* c : std::initializer_list<juce::Component*> { &name, &drive, &beats, &soundGain, &soundFall, &spread, &direction, &curve, &groups, &blocks, &wings, &solo, &relative, &size }) c->setBounds (line());
+    levelArea = drive.getBounds().removeFromRight (70);
+    drive.setBounds (drive.getBounds().withTrimmedRight (78));
 
     message.setBounds (area.removeFromBottom (18));
     preview->setBounds (area.removeFromTop (juce::jlimit (90, 170, area.getHeight() / 4)));
@@ -415,6 +428,14 @@ void PhaserPage::paint (juce::Graphics& g)
     const auto phase = (float) (now.beats - std::floor (now.beats));
     g.setColour (colours::accent.withAlpha (1.0f - 0.85f * phase));
     g.fillEllipse (juce::Rectangle<float> (12.0f, 12.0f).withCentre ({ (float) bpmArea.getX() + 9.0f, (float) bpmArea.getCentreY() }));
+    if (shown.drive != Drive::beat)
+    {
+        auto bar = levelArea.toFloat().reduced (0.0f, 8.0f);
+        g.setColour (colours::sunken);
+        g.fillRoundedRectangle (bar, 3.0f);
+        g.setColour (colours::accent);
+        g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * (float) now.sound[(size_t) shown.drive - 1]), 3.0f);
+    }
     g.setColour (colours::text);
     g.drawText ("SCHRITTE", stepTitle, juce::Justification::centredLeft);
     g.drawText (shown.isEmpty() ? juce::String ("WERTE") : "WERTE IN SCHRITT " + juce::String (step + 1), valueTitle, juce::Justification::centredLeft);

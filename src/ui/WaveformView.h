@@ -13,6 +13,9 @@ struct DeckView
     bool operator== (const DeckView&) const = default;
 };
 
+/** Stand eines Decks, zwischen zwei Audioblöcken hochgerechnet, damit die Wellenform gleichmäßig läuft. */
+DeckView currentView (const DeckEngine::Position&, const Track&);
+
 /** Laufende Wellenform mit fester Abspielposition in der Mitte. Ziehen scratcht, Mausrad zoomt. */
 class WaveformView : public juce::Component
 {
@@ -20,6 +23,10 @@ public:
     WaveformView (DeckEngine&, juce::Colour);
     void setTrack (std::shared_ptr<Track>);
     void update (const DeckView&);
+    /** Breite je Zeit; 1 / Tempo ergibt einen Maßstab in echter Zeit. */
+    void setStretch (double);
+    void setZoom (int);
+    std::function<void (int)> onZoom;           // ersetzt das eigene Zoomen mit dem Mausrad
 
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
@@ -31,7 +38,7 @@ private:
     struct Zoom { int pixelsPerColumn, binsPerColumn; };
     static constexpr std::array<Zoom, 6> zooms { { { 6, 1 }, { 3, 1 }, { 2, 1 }, { 1, 1 }, { 1, 2 }, { 1, 4 } } };
     void drawGrid (juce::Graphics&, double position, double ppb) const;
-    double pixelsPerBin() const { return (double) zooms[(size_t) zoom].pixelsPerColumn / zooms[(size_t) zoom].binsPerColumn; }
+    double pixelsPerBin() const { return stretch * (double) zooms[(size_t) zoom].pixelsPerColumn / zooms[(size_t) zoom].binsPerColumn; }
 
     DeckEngine& engine;
     const juce::Colour colour;
@@ -39,6 +46,7 @@ private:
     DeckView view;
     double dragStart = 0.0;
     bool scratching = false;
+    double stretch = 1.0;
     int zoom = 2, bins = 0;
 };
 

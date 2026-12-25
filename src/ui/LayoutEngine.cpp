@@ -11,9 +11,14 @@ LayoutResult computeLayout (juce::Rectangle<int> area, const LayoutState& s)
     r.statusBar = area.removeFromBottom (24);
     area = area.reduced (gap, 0);
 
+    // Wellenformen untereinander nur, wenn Decks und Bibliothek ihre Mindesthöhe behalten.
+    const int row = juce::jlimit (34, 60, area.getHeight() / 16), wanted = row * (s.fourDecks ? 3 : 2);
+    const int needed = (s.effects ? 64 + gap : 0) + minDeckAreaHeight + (s.library || s.video ? splitter + minLowerHeight : gap);
+    const int waves = s.waves && area.getHeight() - needed >= wanted + gap ? wanted + gap : 0;
+
     if (s.library || s.video)
     {
-        const int available = area.getHeight() - (s.effects ? 64 + gap : 0) - minDeckAreaHeight - splitter;
+        const int available = area.getHeight() - (s.effects ? 64 + gap : 0) - minDeckAreaHeight - splitter - waves;
         auto lower = area.removeFromBottom (juce::jlimit (minLowerHeight, juce::jmax (minLowerHeight, available), s.lowerHeight));
         r.lowerSplitter = area.removeFromBottom (splitter);
 
@@ -37,6 +42,12 @@ LayoutResult computeLayout (juce::Rectangle<int> area, const LayoutState& s)
     if (s.effects)
     {
         r.effects = area.removeFromTop (64);
+        area.removeFromTop (gap);
+    }
+
+    if (waves > 0)
+    {
+        r.waves = area.removeFromTop (wanted);
         area.removeFromTop (gap);
     }
 

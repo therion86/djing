@@ -43,6 +43,8 @@ public:
     /** Für Tests: ein Gerät ohne Hardware. Ausgaben landen bei sent. */
     void addVirtualDevice (const juce::String& name, std::function<void (const juce::MidiMessage&)> sent);
     void injectMidi (const juce::String& device, const juce::MidiMessage&);
+    void addVirtualHid (const ControllerProfile&, std::function<void (const HidDevice::Report&)> sent);
+    void injectHid (const juce::String& device, const HidDevice::Report&);
     void tick() { timerCallback(); }
 
 private:
@@ -53,6 +55,8 @@ private:
     void disconnect (const juce::String& key);
     void process (Device&, const InputEvent&, bool adopt);
     void updateFeedback (Device&);
+    void updateHidOutput (Device&, bool shift);
+    void updateRings (Device&);
     double feedbackValue (const juce::String& target) const;
     void setLearnMode (bool);
     void finishLearning();
@@ -90,5 +94,6 @@ private:
 
     std::shared_ptr<bool> alive = std::make_shared<bool> (true);
     ControlRegistry::Subscription learnSubscription;
+    std::vector<ControlRegistry::Subscription> subscriptions;
 };
 }

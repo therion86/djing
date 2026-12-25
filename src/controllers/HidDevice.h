@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_core/juce_core.h>
 #include <functional>
+#include <map>
 
 namespace dj
 {
@@ -29,7 +30,8 @@ public:
 
     bool readInput (int report, Report&) const;     // aktuelle Stellung aller Regler
     bool readFeature (int report, Report&) const;
-    void write (const Report&);                     // nur der letzte Stand zählt, blockiert nicht
+    /** Blockiert nicht. Je Kennung zählt nur der letzte Stand (0 = Berichtsnummer). */
+    void write (const Report&, int key = 0);
     int outputLength() const { return outputSize; }
 
 private:
@@ -41,7 +43,6 @@ private:
     std::function<void (const Report&)> reportCallback;
     std::function<void()> lostCallback;
     juce::CriticalSection lock;
-    Report pending;
-    bool hasPending = false;
+    std::map<int, Report> pending;
 };
 }

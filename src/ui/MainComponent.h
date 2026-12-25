@@ -5,6 +5,7 @@
 #include "LayoutEngine.h"
 #include "LibraryPanel.h"
 #include "MixerPanel.h"
+#include "ParallelWaves.h"
 #include "VideoPanel.h"
 #include "settings/SettingsManager.h"
 
@@ -42,6 +43,8 @@ public:
     bool keyPressed (const juce::KeyPress&) override;
 
 private:
+    bool deckKey (const juce::KeyPress&);
+    void releaseKeys();
     void changeListenerCallback (juce::ChangeBroadcaster*) override { repaint(); }     // Lernrahmen
     void openSettings();
     void showBounds (juce::Component&, juce::Rectangle<int>);
@@ -50,6 +53,7 @@ private:
     SettingsManager& settings;
     AudioServices& audio;
     LayoutState layout;
+    std::map<int, Control*> heldKeys;           // gedrückte Decktasten; Wiederholungen der Tastatur zählen nicht
     int dragStart = 0;
 
     TopBar topBar;
@@ -59,11 +63,12 @@ private:
     LibraryPanel library;
     VideoPanel video;
     std::vector<std::unique_ptr<DeckPanel>> decks;
+    ParallelWaves waves;
     Splitter lowerSplitter { false }, videoSplitter { true };
     juce::Component::SafePointer<juce::DialogWindow> settingsWindow;
     std::vector<ControlRegistry::Subscription> subscriptions;
     juce::TooltipWindow tooltips { this, 500 };
     // Verteilt Registry-Änderungen einmal pro Bildaufbau auf dem UI-Thread.
-    juce::VBlankAttachment vblank { this, [this] { registry.dispatchChanges(); } };
+    juce::VBlankAttachment vblank { this, [this] { releaseKeys(); registry.dispatchChanges(); } };
 };
 }

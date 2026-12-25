@@ -27,6 +27,12 @@ juce::var Binding::toVar() const
     put ("motor", motor, defaults.motor);
     put ("ledOn", ledOn, defaults.ledOn);
     put ("ledOff", ledOff, defaults.ledOff);
+    put ("follow", follow, defaults.follow);
+    if (when.isNotEmpty())
+    {
+        o->setProperty ("when", when);
+        o->setProperty ("is", is);
+    }
     return o;
 }
 
@@ -48,6 +54,9 @@ Binding Binding::fromVar (const juce::var& v)
     b.motor = v.getProperty ("motor", b.motor);
     b.ledOn = juce::jlimit (0, 127, (int) v.getProperty ("ledOn", b.ledOn));
     b.ledOff = juce::jlimit (0, 127, (int) v.getProperty ("ledOff", b.ledOff));
+    b.follow = v.getProperty ("follow", b.follow);
+    b.when = v["when"].toString();
+    b.is = v["is"];
     return b;
 }
 
@@ -65,7 +74,7 @@ Bindings bindingsFromVar (const juce::var& v, const ControlRegistry& registry, i
         for (auto& item : *a)
         {
             auto b = Binding::fromVar (item);
-            if (b.source.isNotEmpty() && registry.find (b.target) != nullptr) list.push_back (std::move (b));
+            if (b.source.isNotEmpty() && registry.find (b.target) != nullptr && (b.when.isEmpty() || registry.find (b.when) != nullptr)) list.push_back (std::move (b));
             else if (skipped != nullptr)                                      ++*skipped;
         }
     return list;
@@ -132,7 +141,7 @@ void LearnDetector::feed (const InputEvent& e, double ms)
     if (it == seen.end())
         it = seen.insert (seen.end(), { e.source, {} });
     if (it->second.size() < 200)
-        it->second.push_back ({ e.value, e.raw, e.button, ms });
+        it->second.push_back ({ e.value, e.raw, e.button, e.relative, ms });
 }
 
 bool LearnDetector::finished (double ms)
@@ -159,7 +168,7 @@ bool LearnDetector::finished (double ms)
         if (! s.first.startsWith ("cc14") && s.second.size() > best->second.size())
             best = &s;
     result.source = best->first;
-    result.mode = BindingMode::absolute;
+    result.mode = best->second.front().relative ? BindingMode::relative : BindingMode::absolute;
     if (! best->first.startsWith ("cc:"))
         return true;
 
@@ -224,17 +233,35 @@ void MappingEngine::setBindings (Bindings b)
     states.assign (bindings.size(), {});
     targets.clear();
     for (auto& x : bindings)
-        targets.push_back (&registry.get (x.target));
+    {
+        Target t;
+        t.control = &registry.get (x.target);
+        if (x.when.isNotEmpty())
+            t.when = &registry.get (x.when);
+        if (const int d = x.target.substring (5, 6).getIntValue(); x.follow && x.target.startsWith ("deck.") && (d == 1 || d == 2))
+        {
+            t.other = &registry.get ("deck." + juce::String (d + 2) + x.target.substring (6));
+            t.side = &registry.get (d == 1 ? "controller.deck.left" : "controller.deck.right");
+        }
+        targets.push_back (t);
+    }
 }
 
-static int jogDeck (const juce::String& target) { return target.substring (5, 6).getIntValue() - 1; }
+bool MappingEngine::isActive (size_t i) const { return targets[i].when == nullptr || juce::roundToInt (targets[i].when->get()) == bindings[i].is; }
 
-void MappingEngine::press (const Binding& b, State& s)
+Control& MappingEngine::getTarget (size_t i) const
 {
-    auto& c = registry.get (b.target);
-    s.held = true;
+    const auto& t = targets[i];
+    return t.side != nullptr && t.side->isOn() ? *t.other : *t.control;
+}
+
+static int jogDeck (const Control& c) { return c.spec.id.substring (5, 6).getIntValue() - 1; }
+
+void MappingEngine::press (const Binding& b, State& s, Control& c)
+{
+    s.held = &c;
     if (b.target.endsWith (".jog.touch"))
-        return jog.jogTouched (jogDeck (b.target), true);
+        return jog.jogTouched (jogDeck (c), true);
     const double range = c.spec.max - c.spec.min;
     switch (b.action)
     {
@@ -255,18 +282,19 @@ void MappingEngine::press (const Binding& b, State& s)
 
 void MappingEngine::release (const Binding& b, State& s)
 {
-    if (! std::exchange (s.held, false))
+    // Loslassen gilt dem Deck, auf dem gedrückt wurde, auch wenn inzwischen umgeschaltet ist.
+    auto* held = std::exchange (s.held, nullptr);
+    if (held == nullptr)
         return;
-    auto& c = registry.get (b.target);
+    auto& c = *held;
     if (b.target.endsWith (".jog.touch"))
-        jog.jogTouched (jogDeck (b.target), false);
+        jog.jogTouched (jogDeck (c), false);
     else if (b.action == ButtonAction::hold || (b.action == ButtonAction::automatic && c.spec.kind == ControlKind::trigger))
         c.set (c.spec.min);
 }
 
-void MappingEngine::absolute (const Binding& b, State& s, double value, bool adopt)
+void MappingEngine::absolute (const Binding& b, State& s, Control& c, double value, bool adopt)
 {
-    auto& c = registry.get (b.target);
     const double v = b.invert ? 1.0 - value : value;
     if (c.spec.kind == ControlKind::trigger || c.spec.kind == ControlKind::toggle)
     {
@@ -289,12 +317,11 @@ void MappingEngine::absolute (const Binding& b, State& s, double value, bool ado
     s.written = (c.get() - c.spec.min) / range;
 }
 
-void MappingEngine::relative (const Binding& b, State& s, int steps)
+void MappingEngine::relative (const Binding& b, State& s, Control& c, double steps)
 {
     const double move = steps * b.sensitivity * (b.invert ? -1.0 : 1.0);
     if (b.target.endsWith (".jog"))
-        return jog.jogMoved (jogDeck (b.target), move);
-    auto& c = registry.get (b.target);
+        return jog.jogMoved (jogDeck (c), move);
     if (c.spec.kind == ControlKind::continuous && c.spec.max < 1000.0)
     {
         c.set (c.get() + move * (c.spec.max - c.spec.min) / 128.0);
@@ -305,6 +332,12 @@ void MappingEngine::relative (const Binding& b, State& s, int steps)
     if (const double whole = std::trunc (s.pending); whole != 0.0)
     {
         s.pending -= whole;
+        if (c.spec.kind == ControlKind::trigger)
+        {
+            // Ein Taster am Drehgeber: jeder Schritt vorwärts ist ein Druck, für rückwärts gibt es eine zweite, umgekehrte Zuordnung.
+            if (whole > 0.0) { c.set (1.0); c.set (0.0); }
+            return;
+        }
         c.set (c.get() + whole);
     }
 }
@@ -312,8 +345,8 @@ void MappingEngine::relative (const Binding& b, State& s, int steps)
 void MappingEngine::handle (const InputEvent& e, bool adopt)
 {
     bool hasShiftLayer = false;
-    for (auto& b : bindings)
-        hasShiftLayer = hasShiftLayer || (b.shift && b.source == e.source);
+    for (size_t i = 0; i < bindings.size(); ++i)
+        hasShiftLayer = hasShiftLayer || (bindings[i].shift && bindings[i].source == e.source && isActive (i));
     const bool useShift = hasShiftLayer && isShift();
 
     for (size_t i = 0; i < bindings.size(); ++i)
@@ -323,7 +356,7 @@ void MappingEngine::handle (const InputEvent& e, bool adopt)
         if (b.source != e.source)
             continue;
         const bool down = e.button ? e.value > 0.0 : e.value >= 0.5;
-        if (b.shift != useShift)
+        if (b.shift != useShift || ! isActive (i))
         {
             // Andere Ebene: Tasten noch sauber loslassen, Regler neu einholen lassen.
             if (b.mode == BindingMode::button && ! down) release (b, s);
@@ -334,11 +367,11 @@ void MappingEngine::handle (const InputEvent& e, bool adopt)
         switch (b.mode)
         {
             case BindingMode::button:
-                if (down && ! s.held)  press (b, s);
-                else if (! down)       release (b, s);
+                if (down && s.held == nullptr) press (b, s, getTarget (i));
+                else if (! down)               release (b, s);
                 break;
-            case BindingMode::absolute: absolute (b, s, e.value, adopt); break;
-            case BindingMode::relative: if (! adopt) relative (b, s, decodeRelative (e.raw, b.code)); break;
+            case BindingMode::absolute: if (! e.relative) absolute (b, s, getTarget (i), e.value, adopt); break;
+            case BindingMode::relative: if (! adopt) relative (b, s, getTarget (i), e.relative ? e.steps : decodeRelative (e.raw, b.code)); break;
         }
     }
 }

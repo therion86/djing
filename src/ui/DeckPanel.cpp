@@ -232,10 +232,8 @@ void DeckPanel::update()
 
     if (track != nullptr)
     {
-        // Position zwischen zwei Audioblöcken hochrechnen, damit die Wellenform gleichmäßig läuft.
-        const double age = juce::jlimit (0.0, 100.0, juce::Time::getMillisecondCounterHiRes() - p.timeMs);
-        const double frame = juce::jmin ((double) track->totalFrames(), p.frame + age * 0.001 * p.framesPerSecond);
-        const DeckView view { frame, p.cueFrame, p.loopStart, p.loopEnd, p.loopActive >= 0.5, track->meta.revision.load() };
+        const auto view = currentView (p, *track);
+        const double frame = view.frame;
         waveform->update (view);
         overview->update (view);
         newArtist = track->artist;

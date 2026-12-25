@@ -7,15 +7,43 @@ Verbindlich ist die Ansicht *Einstellungen → Funktionsstatus*: Sie wird zur La
 | 1 | Projektstruktur, Build, Hauptfenster, Oberfläche | **fertig** |
 | 2 | Audio-Engine, zwei Decks, Mixer, Soundkarten, Kopfhörer-Cue | **fertig**, Hörprobe an echten Kopfhörerausgängen offen |
 | 3 | BPM, Beatgrid, Sync, Cues, Loops, Effekte, Bibliothek | **fertig** |
-| 4 | Controller-Erkennung, MIDI Learn, Mapping-Editor | **fertig**, Handprobe am Kontrol Z1 offen; andere Geräte nur über MIDI Learn |
+| 4 | Controller-Erkennung, MIDI Learn, Mapping-Editor | **fertig**, Handprobe an Kontrol Z1 und S4 MK3 offen; andere Geräte nur über MIDI Learn |
 | 5 | Vier Decks (Audio), Mehrkanal, Internal/External Mixing | **fertig**, External Mixing noch nicht an einem DJ-Mixer geprüft |
 | 6 | Video-Engine, Song-Video-Verknüpfung, Clip-Matrix | **fertig**, längerer Live-Einsatz und viele echte Videodateien offen |
 | 7 | Projektionsmapping | **fertig**, auf zwei Monitoren geprüft; Probe mit echten Projektoren offen |
 | 8 | Optimierung, Stabilitäts- und Hardwaretests, Paket | **fertig**, längerer echter Auftritt offen |
-| 9 | Licht: Art-Net, sACN, Patch, Lampenbibliothek mit GDTF | **fertig**, noch an keinem Node und keiner Lampe geprüft |
+| 9 | Licht: Art-Net, sACN, Patch, Lampenbibliothek mit GDTF | **fertig**, sACN an Node und Lampe geprüft, Art-Net dort gestört |
 | 10 | Licht: Gruppen, Presets, Cues, Executoren | **fertig**, noch an keiner Lampe geprüft |
 | 11 | Licht: Phaser im Takt, fertige Effekte, Licht zum Song | **fertig**, noch an keiner Lampe geprüft |
 | 12 | Licht: Layouts und Macros (statt 2D-Bühnenansicht) | **fertig**, noch an keiner Lampe geprüft |
+
+## Erste Lichtprobe am Gerät (25.12.2026, zweiter PC)
+
+| Geprüft | Ergebnis |
+|---|---|
+| grandMA3 onPC 4Port Node (Software 3.9.60.89) in Mode 2, sACN Multicast, XLR A, eine RGBW-LED-Lampe im 5-Kanal-Modus mit dem mitgelieferten Lampentyp | läuft durchgehend, vom Auftraggeber bestätigt |
+| Derselbe Node über Art-Net | Dimmer und Farbe kommen an, die Lampe geht aber alle 2 bis 3 s aus und an. Auch mit 40 statt gut einem Paket je Sekunde. **Ursache unbekannt** |
+| Suche nach Art-Net-Geräten | Node gefunden (Universen 0 bis 3), aber erst mit PC-Adresse 10.x und Maske 255.0.0.0 |
+| Derselbe Aufbau mit grandMA2 onPC, vermutlich über MA-Net2 | läuft, damit sind Kabel, Adapter und Lampe in Ordnung |
+| Node im grandMA3-Modus | keine Webseite, keine Antwort auf die Suche |
+
+`DjingTests.exe --nodes` zeigt Netzwerkanschlüsse und gefundene Art-Net-Geräte, verändert nichts.
+
+## Licht nach Sound (1.5.0)
+
+| Geprüft (25.12.2026, zweiter PC) | Ergebnis |
+|---|---|
+| Pegel mit künstlicher Bassdrum bei 44,1, 48 und 96 kHz: jeder Schlag bei 125 BPM, leiser Song, Stille, stehendes Audiogerät | bestanden |
+| Blitzgrenze bei acht Schlägen je Sekunde | höchstens drei Anstiege je Sekunde |
+| Laufendes Deck bis zum Licht, ohne Soundkarte | bestanden |
+| Acht echte Songs aus den 80ern, gerechnet ohne Lampe | "99 Luftballons" mit Schlagzeug etwa 16 Bass-Schläge je 10 s (96 BPM), "Another One Bites the Dust" 18 (110 BPM), "Teardrops" 22 (133 BPM); bei "Der Kommissar" und AC/DC unregelmäßiger |
+| Vorhandene Show bekommt die vier neuen Phaser nur auf freie Plätze | bestanden |
+
+**Nicht geprüft:** Eindruck an der echten Lampe mit der neuen Schlagerkennung, Verzögerung zwischen Ton und Licht (sie wird bei Sound nicht ausgeglichen), Betrieb mit externem Mixer.
+
+## Wellenformen untereinander (1.5.0)
+
+Leiste über die ganze Breite für zwei bis vier Decks, gemeinsamer Zeitmaßstab und Zoom, abschaltbar (`ui.show.waves`). Geprüft mit Testsongs ohne Soundkarte: Layout in 256 Ansichten von 1024 × 640 bis 3840 × 2160, Pitch, stehendes Deck, Tastenkürzel. **Nicht geprüft:** im echten Set, Rechenlast über längere Zeit.
 
 ## Phase 12 im Detail
 
@@ -94,7 +122,7 @@ Steuern der gewählten Lampen über Farbfeld, Positionsfeld, 18 Regler und alle 
 | Dimmer, 16 Bit, Umkehr, CMY, Strobosperre, GDTF mit Pixeln, defekte Dateien, Neustart | bestanden |
 | Bibliothek von grandMA2 onPC 3.9.61 | 36 691 von 36 856 Dateien gelesen; 165 brauchen mehrere Startadressen und werden abgelehnt; Blackout rechnerisch bei allen dunkel |
 
-**Nicht geprüft:** grandMA3 4Port Node (auch nicht, ob er auf die Suche antwortet), echte Lampen, echte GDTF-Dateien von Herstellern (nur eine selbst geschriebene Testdatei), Broadcast und Multicast über ein echtes Netz, Belastungstest mit Lichtausgabe.
+**Nicht geprüft:** mehrere Lampen und Universen am echten Node, echte GDTF-Dateien von Herstellern (nur eine selbst geschriebene Testdatei), Belastungstest mit Lichtausgabe.
 
 Grenzen:
 - Handwerte gelten bis zum Beenden, gespeichert wird über Presets und Cues.
@@ -179,6 +207,7 @@ Import und Export; automatisches Speichern und Laden je Gerät; eigene Gerätepr
 | Gerät | Stand |
 |---|---|
 | Traktor Kontrol Z1 (HID) | Profil vorhanden. Am echten Gerät geprüft: Erkennung, Übernahme der Reglerstellungen, LED-Befehle werden angenommen. **Nicht von Hand bestätigt:** Tasten, Leuchten der richtigen LED, Pegelanzeige, Abstecken |
+| Traktor Kontrol S4 MK3 (HID) | Profil vorhanden. Am echten Gerät geprüft: Erkennung, Auslesen, Übernahme der Reglerstellungen beim Verbinden. Mit simulierten Berichten getestet: Tasten, Deck-Umschaltung, Pad-Modi, Drehgeber, Jogwheel, LEDs. **Nicht von Hand bestätigt:** jede einzelne Taste, Richtung der Tempofader und Räder, Farben der LEDs, Pegelanzeige, Leuchtring. **Fehlt:** Motoren, Displays, Schalter der Crossfader-Kurve, Tasten Reverse, Stems, TT, Jog, Grid, Stern, Preview und die FX-Auswahl im Mixer |
 | Andere MIDI-Controller | nur über MIDI Learn, bisher ausschließlich mit simulierten Signalen getestet |
 | Andere HID-Controller, z. B. Traktor Kontrol S4 MK2 | werden angezeigt, sind ohne Profil aber nicht nutzbar |
 
@@ -279,6 +308,8 @@ Liegt die Videoausgabe auf demselben Bildschirm, erscheint der Titel stattdessen
 - `DjingTests --fixtures <Ordner>`: liest alle GDTF- und MA-Dateien eines Ordners, meldet abgelehnte und prüft den Blackout
 - `DjingTests --library <Ordner>`: misst Einlesen und Abgleich eines echten Ordners mit temporärer Datenbank
 - `DjingTests --controllers [--leds] <Sekunden>`: zeigt angeschlossene Controller und jede Bewegung; `--leds` schaltet die LEDs nacheinander ein
+- `DjingTests --controllers --raw <Hersteller> <Produkt> <Sekunden>`: zeigt die Rohdaten eines HID-Geräts, z. B. `17cc 1720`, ohne etwas zu senden
+- `DjingTests --sound <Textdatei>`: misst an echten Songs (ein Pfad je Zeile, nur lesend), welche Schläge das Licht nach Sound erkennt
 - `Djing.exe --selftest <Ordner>`: 128 Ansichten von 1024×640 bis 3840×2160; prüft Überlappung, Lage und
   abgeschnittene Tastentexte und speichert Screenshots; bedient außerdem Wellenform, Hot Cues, Suche, Doppelklick und Ziehen aus der Bibliothek
 

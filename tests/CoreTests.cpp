@@ -56,7 +56,7 @@ struct RegistryTests : juce::UnitTest
 
         beginTest ("Nichts gilt ohne ausfuehrendes Modul als fertig");
         for (auto& c : r.all()) expect (! c->isImplemented());
-        expectEquals (r.markImplemented ("ui.*"), 8);
+        expectEquals (r.markImplemented ("ui.*"), 9);
         expect (! r.get ("deck.1.play").isImplemented());
 
         beginTest ("Doppelte und unbekannte IDs werden abgelehnt");
@@ -119,17 +119,17 @@ struct LayoutTests : juce::UnitTest
         beginTest ("Keine Ueberlappung in allen Kombinationen und Groessen");
         const juce::Point<int> sizes[] { { minWindowWidth, minWindowHeight }, { 1080, 1920 }, { 1366, 768 }, { 1920, 1080 }, { 3840, 2160 } };
         for (auto size : sizes)
-            for (int bits = 0; bits < 32; ++bits)
+            for (int bits = 0; bits < 64; ++bits)
                 for (int lower : { 0, 300, 5000 })
                 {
                     LayoutState s;
                     s.fourDecks = (bits & 1) != 0; s.mixer = (bits & 2) != 0; s.effects = (bits & 4) != 0;
-                    s.library = (bits & 8) != 0;   s.video = (bits & 16) != 0; s.lowerHeight = lower;
+                    s.library = (bits & 8) != 0;   s.video = (bits & 16) != 0; s.waves = (bits & 32) != 0; s.lowerHeight = lower;
                     const juce::Rectangle<int> bounds (size.x, size.y);
                     const auto l = computeLayout (bounds, s);
 
                     juce::Array<juce::Rectangle<int>> used;
-                    for (auto rect : { l.topBar, l.statusBar, l.effects, l.mixer, l.library, l.video, l.lowerSplitter,
+                    for (auto rect : { l.topBar, l.statusBar, l.effects, l.waves, l.mixer, l.library, l.video, l.lowerSplitter,
                                        l.videoSplitter, l.decks[0], l.decks[1], l.decks[2], l.decks[3] })
                         if (! rect.isEmpty())
                         {
@@ -138,6 +138,8 @@ struct LayoutTests : juce::UnitTest
                             used.add (rect);
                         }
 
+                    expect (l.waves.isEmpty() || s.waves);
+                    if (size.y >= 1080 && size.x >= 1920) expect (l.waves.isEmpty() != s.waves);
                     expect (l.library.isEmpty() != s.library && l.video.isEmpty() != s.video);
                     for (int d = 0; d < (s.fourDecks ? 4 : 2); ++d)
                         expect (l.decks[(size_t) d].getWidth() >= 240 && l.decks[(size_t) d].getHeight() >= 160,

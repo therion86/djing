@@ -16,11 +16,18 @@
 - **Beenden:** Läuft noch Musik, fragt Djing nach. Solange ein Deck spielt, geht der PC nicht in den Ruhezustand.
 - **Nach einem Absturz oder Stromausfall:** Beim nächsten Start liegen die Tracks pausiert an der alten Stelle.
 - **Soundkarte:** *Einstellungen → Audio*. Kopfhörer-Cue braucht ein Gerät mit mindestens vier Ausgängen. *Mixing* schaltet zwischen Internal (Djing mischt) und External (jedes Deck auf einen eigenen Ausgang für einen DJ-Mixer). Einen Namen unter *Audio-Setup* eintippen und speichern, um mehrere Aufbauten zu verwalten.
+- **Übergänge sehen:** *Wellen* (Strg+0) zeigt die Wellenformen der Decks direkt untereinander, bei vier Decks auch C und D, sobald ein Track geladen ist. Alle laufen im selben Zeitmaßstab, Pitch eingerechnet: Liegen die Striche übereinander, liegen die Beats übereinander. Ziehen scratcht, das Mausrad zoomt alle gemeinsam. Stehende Decks sind abgedunkelt. In sehr niedrigen Fenstern entfällt die Leiste.
 - **Vier Decks:** *4 Decks* oder Strg+1. Die kleine Taste neben CUE im Mixer legt die Crossfader-Seite fest: `< X` links, `X >` rechts, `-` nicht am Crossfader.
 - **Musikordner:** *Einstellungen → Bibliothek* oder *Importieren → Musikordner hinzufügen*. Djing prüft sie bei jedem Start auf Änderungen.
 - **Controller:** Anstecken genügt. *Einstellungen → MIDI & Controller* zeigt Geräte und Belegung, dort lässt sich jede Zuordnung ändern, exportieren und importieren.
 - **MIDI Learn:** oben *MIDI Learn* einschalten, Bedienelement anklicken, Element am Controller bewegen. Mit gehaltener Shift-Taste des Controllers entsteht eine Shift-Belegung. Esc beendet.
 - **Traktor Kontrol Z1:** MODE = Shift. FX-Tasten schalten FX 1/2, Shift + FX = Play, Shift + Kopfhörertaste = Cue, Shift + EQ und Filter = Effektparameter. Reagiert ein Regler nach einem Eingriff mit der Maus nicht, einmal über den angezeigten Wert drehen (Soft Takeover).
+- **Traktor Kontrol S4 MK3:** Traktor vorher schließen. Die Decktasten schalten links zwischen A und C, rechts zwischen B und D um.
+  - Pad-Modi: *Hotcue* = Hot Cues (Shift löscht), *Record* = Loop In, Loop Out, Loop an, Roll, halbieren, verdoppeln, Sprung zurück und vor, *Samples* = Videoclips (links Layer 1, rechts Layer 2), *Mute* = Licht (links Executor Go, mit Shift aus; rechts Flash, mit Shift Phaser 1 bis 8).
+  - Drehgeber: Move springt um die Loop-Länge, gedrückt = Roll. Loop stellt die Loop-Länge, gedrückt = Loop an/aus. Browser blättert (mit Shift in Zehnerschritten), gedrückt = laden, nur auf ein stehendes Deck.
+  - Shift + Sync = Key Lock, Flux = Slip, Master = Titel anzeigen, View = Wellenformen, Playlist = Bibliothek.
+  - Effekte: Haupttaste = ein/aus, Taste 1 und 2 = voriger und nächster Effekt, die Regler sind Dry/Wet und drei Parameter.
+  - Master-, Booth- und Kopfhörerregler wirken direkt in der Soundkarte des Geräts. Jogwheel-Motoren und Displays nutzt Djing nicht.
 - **Titelanzeige:** *Einstellungen → Titelanzeige*: Bildschirm und Hintergrund (Bild oder Video) wählen, dann oben *Titelanzeige* einschalten. Sie zeigt Interpret und Titel des hörbaren Tracks. Doppelklick auf die Anzeige schließt sie. Die Taste **TITEL** am Deck legt dessen Track von Hand fest, bis er stoppt oder ausgeblendet ist; nochmals drücken schaltet zurück auf Automatik.
 
 ## Video
@@ -52,11 +59,21 @@ In der Video-Sektion **MAP** drücken (oder *Einstellungen → Video → Projekt
 
 Oben *Licht* (Strg+8) öffnet das Lichtfenster. Es bleibt neben dem Hauptfenster offen.
 
-1. **Verbindung:** Protokoll (Art-Net oder sACN), Netzwerkanschluss und IP-Adresse des Nodes eintragen. *Node suchen* findet Art-Net-Geräte, Doppelklick übernimmt die Adresse. *Erstes Universum im Netz* muss zur Einstellung am Node passen.
+1. **Verbindung:** Protokoll (Art-Net oder sACN), Netzwerkanschluss und bei Art-Net die IP-Adresse des Nodes eintragen. *Node suchen* findet Art-Net-Geräte, Doppelklick übernimmt die Adresse. Bei sACN bleibt die Adresse leer. *Erstes Universum im Netz* muss zur Einstellung am Node passen.
 2. **Lampenbibliothek:** GDTF-Datei der Lampe importieren (kostenlos nach Anmeldung auf gdtf-share.com), eine grandMA2-Datei (`.xml`, `.xmlp`) importieren oder *Neue Lampe*: je DMX-Kanal die Funktion aus der Anleitung der Lampe wählen. *Pan fein* und *Tilt fein* sind die zweiten Bytes bei 16 Bit. Bei *Shutter / Strobe* gehört der Wert "offen" in das Feld Ruhewert.
    Ist grandMA2 onPC auf dem PC installiert, durchsucht *MA2-Bibliothek* deren Lampen direkt. grandMA3-Lampen bitte dort als GDTF exportieren.
 3. **Steuern & Patch:** Lampe und Modus wählen, Anzahl eintragen, *Hinzufügen*. Leere Adressfelder nehmen den nächsten freien Platz. An der Lampe muss dieselbe Adresse eingestellt sein.
 4. **AUSGABE** einschalten. *Finden* schaltet die gewählten Lampen auf volles Licht.
+
+**grandMA3 onPC 4Port Node einrichten** (so mit Djing geprüft):
+
+1. Node auf *Mode 2* (grandMA2) stellen. Im grandMA3-Modus hört er nicht auf Djing.
+2. Seine IP-Adresse im Browser öffnen, einloggen, *Node - Configuration*: *Mode* auf **sACN**, die Buchsen auf *OUT*, *Universe* 1 bis 4. Mit *Please* bestätigen.
+3. Der LAN-Anschluss des PCs braucht eine Adresse aus demselben Bereich, aber nicht die des Routers. Gateway leer lassen, sonst kann das Internet gestört sein.
+4. In Djing: Protokoll **sACN**, der LAN-Anschluss, IP-Adresse leer, erstes Universum 1. XLR A ist dann Universum 1, XLR B Universum 2 und so weiter.
+
+Eine Node-Suche gibt es nur bei Art-Net. An diesem Node ging die Lampe über Art-Net alle paar Sekunden kurz aus, deshalb sACN nehmen.
+Blinkt eine Lampe bei ausgeschalteter AUSGABE von selbst, fehlt ihr das Signal: BLACKOUT statt AUSGABE benutzen.
 
 - Mehrere Lampen mit Strg oder Umschalt wählen; Farbfeld, Positionsfeld und Regler wirken auf alle gewählten. Darunter steht jeder einzelne Kanal.
 - *Übernehmen* ändert Typ, Name und Adresse der gewählten Lampen, mehrere erhalten fortlaufende Adressen.
@@ -84,7 +101,7 @@ Was du von Hand einstellst, sind *Handwerte*. Sie gehen vor alles andere, die Ze
 
 ### Phaser: Effekte im Takt
 
-Ein Phaser lässt Werte im Takt durch mehrere Schritte laufen, verteilt über die gewählten Lampen. 16 fertige Effekte liegen bereit: Lauflicht, Hin und her, Aus der Mitte, Welle, Atmen, Beat-Puls, Wechsel, Glitzern, Regenbogen, Rot / Blau, Farben im Takt, Feuer, Kreis, Acht, Pan-Welle, Tilt-Welle.
+Ein Phaser lässt Werte im Takt durch mehrere Schritte laufen, verteilt über die gewählten Lampen. 20 fertige Effekte liegen bereit, 16 davon im Takt: Lauflicht, Hin und her, Aus der Mitte, Welle, Atmen, Beat-Puls, Wechsel, Glitzern, Regenbogen, Rot / Blau, Farben im Takt, Feuer, Kreis, Acht, Pan-Welle, Tilt-Welle.
 
 **Benutzen:** Lampen wählen, Seite *Phaser*, Effekt wählen, **AN / AUS**. Es zählt die Reihenfolge, in der die Lampen gewählt sind: in der Liste die des Patches, sonst die der Gruppe oder des Rahmens im Layout. Mehrere Phaser laufen gleichzeitig, wenn sie Verschiedenes steuern, z. B. Welle, Regenbogen und Kreis. Bewegungen laufen um die aktuelle Position; Pan und Tilt verschieben dabei die Mitte.
 
@@ -106,7 +123,14 @@ Ein Phaser lässt Werte im Takt durch mehrere Schritte laufen, verteilt über di
 
 **Takt:** Mit **FOLGT DER MUSIK** läuft das Licht auf dem Beat des Tempo-Masters. Ohne laufenden Song gilt der BPM-Regler; **TAP** im Takt drücken stellt ihn ein. *Tempo × ½* oder *× 2* macht alle Phaser langsamer oder schneller.
 
-Ohne STROBE FREI blitzen Phaser höchstens dreimal je Sekunde; schnellere laufen in halbem Tempo.
+**Nach Sound statt nach Takt:** *Folgt* von *Takt (BPM)* auf *Bass*, *Mitten*, *Höhen* oder *Gesamter Sound* stellen. Dann ist leise der erste und laut der letzte Schritt. Fertig auf den Plätzen 21 bis 24: Bass-Puls, Pegelanzeige, Höhen-Blitzen, Bass-Farbe.
+
+- *Empfindlichkeit*: höher = reagiert schon auf leisere Stellen. *Abklingen*: wie langsam das Licht nach einem Schlag zurückgeht. Beide gelten für alle Phaser nach Sound.
+- Djing passt sich an leise und laute Songs selbst an. *Phase* verteilt den Pegel über die Lampen, 0° = alle gleich. *Rückwärts* beginnt auf der anderen Seite.
+- Beides zusammen: *Farben im Takt* und *Bass-Puls* gleichzeitig einschalten.
+- Gehört wird der Mix von Djing, kein Mikrofon und keine Musik aus anderen Programmen.
+
+Ohne STROBE FREI blitzen Phaser höchstens dreimal je Sekunde; schnellere laufen in halbem Tempo, nach Sound entfallen zu dichte Schläge.
 
 ### Licht zum Song
 
@@ -139,5 +163,14 @@ Seite *Macros*: Platz wählen, mit **+ Schritt ...** Funktionen anhängen, z. B.
 
 ## Tastatur
 
-F11 Vollbild · Esc Lernmodus/Vollbild beenden · Strg+1 vier Decks · Strg+2 Mixer · Strg+3 Effekte · Strg+4 Bibliothek · Strg+5 Video · Strg+6 Titelanzeige · Strg+7 Videoausgabe · Strg+8 Licht · Strg+9 Licht-Blackout · Strg+F Suche
+| Taste | Deck A | Deck B |
+|---|---|---|
+| Play / Pause | Q | A |
+| Cue (halten) | W | S |
+| Sync | E | D |
+| Gewählten Song der Bibliothek laden | Umschalt+← | Umschalt+→ |
+
+Ein laufendes Deck wird per Tastatur nicht überladen. Die Tasten gelten im Hauptfenster, nicht beim Tippen in ein Textfeld.
+
+F11 Vollbild · Esc Lernmodus/Vollbild beenden · Strg+0 Wellenformen untereinander · Strg+1 vier Decks · Strg+2 Mixer · Strg+3 Effekte · Strg+4 Bibliothek · Strg+5 Video · Strg+6 Titelanzeige · Strg+7 Videoausgabe · Strg+8 Licht · Strg+9 Licht-Blackout · Strg+F Suche
 

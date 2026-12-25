@@ -557,6 +557,21 @@ static void checkLight (AppContext& app, const juce::File& dir, juce::StringArra
     view.showTab (6);
     settle();
     expect (savePng (view, dir.getChildFile ("licht-verbindung.png")), "Screenshot");
+    auto* protocol = findChild<juce::ComboBox> (view, [] (auto& c) { return c.getText() == "Art-Net"; });
+    expect (protocol != nullptr, "Protokollauswahl fehlt");
+    if (protocol != nullptr)
+    {
+        const auto searching = [&] { return findChild<juce::TextButton> (view, [] (auto& b) { return b.getButtonText() == "Node suchen" && b.isVisible(); }) != nullptr; };
+        expect (searching(), "Node suchen fehlt bei Art-Net");
+        protocol->setSelectedId (2, juce::sendNotificationSync);
+        settle();
+        expect (light.getConfig().sacn && ! searching(), "Node suchen erscheint bei sACN");
+        checkTree (view, "Verbindung sACN", errors);
+        expect (savePng (view, dir.getChildFile ("licht-verbindung-sacn.png")), "Screenshot");
+        protocol->setSelectedId (1, juce::sendNotificationSync);
+        settle();
+        expect (searching(), "Node suchen kommt nicht zurueck");
+    }
 
     // Show: über die echten Tasten speichern, abrufen, starten
     view.showTab (1);
@@ -679,7 +694,7 @@ static void checkLight (AppContext& app, const juce::File& dir, juce::StringArra
     expect (std::abs (light.getPhaser (8).spread - 0.25) < 0.001, "Phase aendern");
     if (auto* b = button ("Kopieren")) { b->onClick(); settle(); }
     expect (light.getPhaser (16).name == "Regenbogen Kopie" && pool->getSelectedRow() == 16, "Phaser kopieren");
-    pool->selectRow (20);
+    pool->selectRow (18);
     settle();
     checkTree (view, "Phaser leer", errors);
     view.setSize (1060, 736);
@@ -687,6 +702,15 @@ static void checkLight (AppContext& app, const juce::File& dir, juce::StringArra
     settle();
     checkTree (view, "Phaser klein", errors);
     expect (savePng (view, dir.getChildFile ("licht-phaser-klein.png")), "Screenshot");
+    pool->selectRow (light::firstSoundPhaser + 1);
+    settle();
+    checkTree (view, "Phaser nach Sound", errors);
+    expect (savePng (view, dir.getChildFile ("licht-phaser-sound.png")), "Screenshot");
+    auto* source = findChild<juce::ComboBox> (view, [] (auto& c) { return c.getText() == "Gesamter Sound"; });
+    expect (source != nullptr, "Antrieb fehlt");
+    if (source != nullptr) source->setSelectedId (2, juce::sendNotificationSync);
+    settle();
+    expect (light.getPhaser (light::firstSoundPhaser + 1).drive == light::Drive::bass, "Antrieb aendern");
     press ("light.clear");
 
     // Layout: aufbauen, mit der Maus anordnen, bedienen; Macro über die Seite Macros
@@ -864,13 +888,13 @@ int runUiSelfTest (AppContext& app, const juce::File& dir)
     {
         loadTestTracks (app, dir, errors);
         MainComponent main (r, app.settings, app.audio);
-        static const char* const flags[] { "ui.fourdecks", "ui.show.mixer", "ui.show.effects", "ui.show.library", "ui.show.video" };
+        static const char* const flags[] { "ui.fourdecks", "ui.show.mixer", "ui.show.effects", "ui.show.library", "ui.show.video", "ui.show.waves" };
         const juce::Point<int> sizes[] { { minWindowWidth, minWindowHeight }, { 1366, 768 }, { 1920, 1080 }, { 3840, 2160 } };
 
         for (auto size : sizes)
-            for (int bits = 0; bits < 32; ++bits)
+            for (int bits = 0; bits < 64; ++bits)
             {
-                for (int i = 0; i < 5; ++i)
+                for (int i = 0; i < 6; ++i)
                     r.get (flags[i]).set ((bits >> i) & 1);
                 r.dispatchChanges();
                 main.setSize (size.x, size.y);
@@ -879,10 +903,49 @@ int runUiSelfTest (AppContext& app, const juce::File& dir)
                 const auto context = juce::String (size.x) + "x" + juce::String (size.y) + "-" + juce::String (bits);
                 checkTree (main, context, errors);
                 ++checked;
-                if (bits == 14 || bits == 31)
-                    if (! savePng (main, dir.getChildFile ("ui-" + juce::String (size.x) + (bits == 31 ? "-alles.png" : "-standard.png"))))
+                if (bits == 46 || bits == 63)
+                    if (! savePng (main, dir.getChildFile ("ui-" + juce::String (size.x) + (bits == 63 ? "-alles.png" : "-standard.png"))))
                         errors.add (context + ": Screenshot fehlgeschlagen");
             }
+
+        // Wellenformen untereinander: anderes Songtempo, per Pitch angeglichen, dazu ein stehendes Deck
+        for (auto* id : { "ui.fourdecks", "ui.show.waves" }) r.get (id).set (1.0);
+        const auto second = app.loader.getTrack (1);
+        const double songTempo = second != nullptr ? second->meta.bpm.load() : 0.0;
+        if (second != nullptr) second->meta.bpm = songTempo / 1.05;
+        r.get (deckId (1, "pitch")).set (0.05 / 0.08);
+        r.get (deckId (2, "play")).set (0.0);
+        r.dispatchChanges();
+        runEngine (app, 20);
+        main.setSize (1920, 1080);
+        main.updateDisplays();
+        if (auto* waves = findChild<ParallelWaves> (main); waves == nullptr || ! waves->isVisible() || ! savePng (*waves, dir.getChildFile ("wellen.png")))
+            errors.add ("Wellenformen untereinander fehlen");
+        if (second != nullptr) second->meta.bpm = songTempo;
+        r.get (deckId (1, "pitch")).set (0.0);
+        r.get (deckId (2, "play")).set (1.0);
+        r.get ("ui.fourdecks").set (0.0);
+        r.dispatchChanges();
+        runEngine (app, 20);
+        // Decktasten: nur A und B, je Druck einmal
+        pumpMessages (60);
+        for (const auto& [key, id] : { std::pair { 'q', "play" }, { 'e', "sync" } })
+        {
+            auto& a = r.get (deckId (0, id));
+            auto& b = r.get (deckId (1, id));
+            const bool wasA = a.isOn(), wasB = b.isOn();
+            const bool used = main.keyPressed (juce::KeyPress (key)) && main.keyPressed (juce::KeyPress (key));     // zweites Mal = Tastenwiederholung
+            if (! used || a.isOn() == wasA || b.isOn() != wasB) errors.add (juce::String ("Decktaste ") + key);
+            a.set (wasA ? 1.0 : 0.0);
+        }
+        const auto cues = r.get (deckId (1, "cue")).pressCount();
+        if (! main.keyPressed (juce::KeyPress ('s')) || r.get (deckId (1, "cue")).pressCount() != cues + 1) errors.add ("Decktaste s");
+        if (! main.keyPressed (juce::KeyPress (juce::KeyPress::leftKey, juce::ModifierKeys::shiftModifier, 0)) && r.get ("ui.show.library").isOn()) errors.add ("Umschalt+Links");
+        if (main.keyPressed (juce::KeyPress ('q', juce::ModifierKeys::ctrlModifier, 0))) errors.add ("Strg+Q wirkt wie Q");
+        if (! main.keyPressed (juce::KeyPress ('0', juce::ModifierKeys::ctrlModifier, 0)) || r.get ("ui.show.waves").isOn())
+            errors.add ("Strg+0 schaltet die Wellenformen nicht um");
+        r.get ("ui.show.waves").set (1.0);
+        r.dispatchChanges();
 
         // Tastenkürzel über den echten Eingabeweg
         const bool before = r.get ("ui.show.mixer").isOn();
