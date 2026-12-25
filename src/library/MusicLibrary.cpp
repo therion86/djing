@@ -201,6 +201,19 @@ void MusicLibrary::setVideos (std::int64_t id, const std::optional<std::vector<S
     sendChangeMessage();
 }
 
+void MusicLibrary::setFoundVideo (std::int64_t id, bool found)
+{
+    if (id != 0 && (found ? foundVideos.insert (id).second : foundVideos.erase (id) > 0))
+        sendChangeMessage();
+}
+
+MusicLibrary::VideoCount MusicLibrary::countVideos (std::int64_t id) const
+{
+    if (const auto it = songVideos.find (id); it != songVideos.end())
+        return { (int) it->second.size(), false };
+    return foundVideos.contains (id) ? VideoCount { 1, true } : VideoCount {};
+}
+
 std::vector<SongLight> MusicLibrary::getLights (std::int64_t id) const
 {
     const auto it = songLights.find (id);
@@ -275,7 +288,7 @@ std::vector<std::int64_t> MusicLibrary::query (View view, std::int64_t playlistI
     // Historie bleibt zeitlich sortiert, bis eine Spalte gewählt wird (Column 0).
     if ((int) sortBy != 0)
     {
-        const auto videoCount = [this] (const LibraryTrack& t) { const auto v = getVideos (t.stored.id); return v.has_value() ? (int) v->size() : 0; };
+        const auto videoCount = [this] (const LibraryTrack& t) { const auto v = countVideos (t.stored.id); return v.automatic ? 1 : v.count * 2; };
         const auto compare = [sortBy, &videoCount] (const LibraryTrack& a, const LibraryTrack& b) -> int
         {
             const auto number = [] (auto x, auto y) { return x < y ? -1 : (x > y ? 1 : 0); };

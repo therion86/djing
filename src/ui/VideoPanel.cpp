@@ -308,7 +308,7 @@ void VideoPanel::putFiles (Cell c, const juce::Array<juce::File>& files)
 {
     if (c.row < 0 || files.isEmpty()) return;
     if (c.row > 0)                    video.setClips (c.row - 1, c.column, files);
-    else if (c.column < numDecks)     video.setOverride (c.column, files[0]);
+    else if (c.column < numDecks)     video.assignToDeck (c.column, files[0]);
     else if (isVisualFile (files[0])) video.setFallback (files[0]);
 }
 
@@ -346,8 +346,9 @@ void VideoPanel::showMenu (Cell c)
     {
         const auto track = audio.loader.getTrack (c.column);
         const bool manual = video.getDeckState (c.column).origin == VideoManager::Origin::override_;
-        m.addItem ("Jetzt anderes Video zeigen ...", track != nullptr, false, [this, c] { chooseFiles (c); });
+        m.addItem (T8 ("Video für diesen Song wählen ..."), track != nullptr, false, [this, c] { chooseFiles (c); });
         m.addItem (T8 ("Zurück zum Video des Songs"), manual, false, [this, c] { video.setOverride (c.column, {}); });
+        m.addItem (T8 ("Dieses Video vom Song lösen"), any && video.getDeckState (c.column).origin == VideoManager::Origin::assigned, false, [this, c, file] { video.removeFromSong (c.column, file); });
         m.addSeparator();
         m.addItem ("Videos dieses Songs festlegen und anpassen ...", track != nullptr && track->libraryId != 0, false, [this, track] { showSongVideoEditor (audio, track->libraryId, this); });
         if (any && track != nullptr && track->libraryId != 0 && manual)

@@ -33,6 +33,10 @@ public:
     void showVideo (int deck, int index);
     /** Ordnet das auf das Deck gezogene Video dem Song dauerhaft zu, vor allen anderen. */
     void keepOverride (int deck);
+    /** Video auf ein Deck gelegt: gehört ab jetzt fest zu diesem Song. Bilder und Songs außerhalb der Bibliothek nur bis zum nächsten Track. */
+    void assignToDeck (int deck, const juce::File&);
+    /** Nimmt ein fest zugeordnetes Video wieder vom Song. War es das letzte, sucht Djing wieder selbst. */
+    void removeFromSong (int deck, const juce::File&);
     void nextVideo();                                                           // für das gerade gezeigte Deck
     /** Hängt Videos an einen Track der Bibliothek an. */
     void addSongVideos (std::int64_t track, const juce::Array<juce::File>&);
@@ -93,6 +97,7 @@ private:
     void timerCallback() override;
     void publish();
     void resolve (int deck);
+    void findMatches();
     static juce::String fitKey (const juce::File& song, const juce::File& video) { return song.getFullPathName() + "|" + video.getFullPathName(); }
     void startFit (std::int64_t track, const juce::File& song, const juce::File& video);
     void saveClips();
@@ -118,7 +123,9 @@ private:
     juce::File folder;
     std::shared_ptr<const std::map<juce::String, juce::File>> index;
     bool scanning = false;
-    int scanJob = 0;
+    int scanJob = 0, matchedTracks = 0;
+    bool matching = false, matchAgain = true;
+    std::shared_ptr<std::map<juce::String, bool>> ownPicture = std::make_shared<std::map<juce::String, bool>>();    // nur im Suchauftrag benutzt
     std::map<juce::String, juce::Image> thumbnails;
     std::set<juce::String> requested, broken, fitting;
     std::map<juce::String, SongVideo> fits;

@@ -318,8 +318,25 @@ struct VideoManagerTests : juce::UnitTest
             load (2, three);
             expect (video.getDeckState (2).videos.empty() && video.getDeckState (2).origin == VideoManager::Origin::none);
 
-            beginTest ("Von Hand zuordnen, uebersteuern, bewusst ohne Video");
+            beginTest ("V in der Bibliothek und feste Zuordnung vom Deck aus");
             id = loader.getTrack (0)->libraryId;
+            const auto unloaded = wav ("Vier");
+            oneVideo.copyFileTo (music.getChildFile ("Vier.mp4"));
+            const auto fourth = library.importNow (unloaded);
+            const auto counts = [&] (std::int64_t t, int n, bool automatic) { const auto v = library.countVideos (t); return v.count == n && v.automatic == automatic; };
+            expect (pumpUntil ([&] { return counts (fourth, 1, true); }), "ohne Laden gefunden");
+            const auto second = loader.getTrack (1)->libraryId, third = loader.getTrack (2)->libraryId;
+            expect (counts (id, 1, true) && counts (second, 1, true) && counts (third, 0, false));
+            video.assignToDeck (2, other);
+            expect (shows (2, other) && video.getDeckState (2).origin == VideoManager::Origin::assigned && counts (third, 1, false));
+            load (2, one);
+            load (2, three);
+            expect (shows (2, other), "nach erneutem Laden wieder da");
+            expectEquals (library.query (MusicLibrary::View::all, 0, {}, MusicLibrary::Column::video, true).front(), third);
+            video.removeFromSong (2, other);
+            expect (pumpUntil ([&] { return ! video.getDeckState (2).searching && video.getDeckState (2).videos.empty(); }) && counts (third, 0, false));
+
+            beginTest ("Von Hand zuordnen, uebersteuern, bewusst ohne Video");
             library.setVideos (id, std::vector<SongVideo> { SongVideo { other, 1.5, 0.25, 3.0, false } });
             expect (pumpUntil ([&] { return shows (0, other); }) && video.getDeckState (0).origin == VideoManager::Origin::assigned);
             expect (video.getDeckState (0).videos[0].offset == 1.5 && ! video.getDeckState (0).videos[0].loop);

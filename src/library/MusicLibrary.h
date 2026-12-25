@@ -77,6 +77,12 @@ public:
     /** Selbst gefundene Anpassung eines Videos an diesen Song; gilt, solange sich die Videodatei nicht ändert. */
     std::optional<SongVideo> getVideoFit (std::int64_t id, const juce::File& video) const;
     void setVideoFit (std::int64_t id, const SongVideo&);
+    /** Tracks, zu denen der VideoManager selbst ein Video findet; nur für die Anzeige, nicht gespeichert. */
+    void setFoundVideos (std::unordered_set<std::int64_t> ids) { if (std::exchange (foundVideos, ids) != ids) sendChangeMessage(); }
+    void setFoundVideo (std::int64_t id, bool found);
+    /** Zahl der Videos dieses Tracks. automatic: nicht von Hand zugeordnet, sondern über den Dateinamen gefunden. */
+    struct VideoCount { int count = 0; bool automatic = false; };
+    VideoCount countVideos (std::int64_t id) const;
     std::uint32_t getVideoRevision() const { return videoRevision; }       // steigt mit jeder Änderung
     /** Lichteinsätze eines Tracks, nach Zeit sortiert. */
     std::vector<SongLight> getLights (std::int64_t id) const;
@@ -146,6 +152,7 @@ private:
     std::vector<Playlist> playlists;
     std::unordered_map<std::int64_t, std::vector<SongVideo>> songVideos;
     std::unordered_map<std::int64_t, std::vector<SongLight>> songLights;
+    std::unordered_set<std::int64_t> foundVideos;
     std::uint32_t videoRevision = 1;
     std::vector<Folder> folders;
     CheckResult lastCheck;

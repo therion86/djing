@@ -15,6 +15,8 @@ Jede Version braucht hier einen Abschnitt. Sein Text erscheint im Release auf Gi
 - Farben der Wellenformen wählbar: Deckfarbe, Lautstärke oder Frequenzen
 - Bibliothek: Lupe in den Spalten Titel und Interpret, ein Klick sucht direkt danach
 - Musikvideos passen sich selbst an den Song an: Djing vergleicht die Tonspuren und gleicht Einsatz, Tempo und zusätzliche Szenen aus. Ansicht zum Prüfen und Nachstellen mit Bild und beiden Tonspuren
+- Ein auf das Deck gezogenes Video bleibt dem Song fest zugeordnet
+- Bibliothek: Spalte **V** ganz vorne zeigt Songs mit Video, hell = fest zugeordnet, blass = über den Dateinamen gefunden
 - Seite *Verbindung*: Bei sACN gibt es keine Node-Suche mehr, sie wird dort nicht gebraucht
 
 **Geändert**

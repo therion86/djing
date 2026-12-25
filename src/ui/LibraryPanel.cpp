@@ -142,13 +142,13 @@ LibraryPanel::LibraryPanel (ControlRegistry& r, AudioServices& a, SettingsManage
         header.addColumn (name, (int) c, width, 28, -1, visible ? juce::TableHeaderComponent::defaultFlags
                                                                 : juce::TableHeaderComponent::defaultFlags & ~juce::TableHeaderComponent::visible);
     };
+    add ("V", Column::video, 30);
     add (T8 ("★"), Column::favorite, 30);
     add ("Titel", Column::title, 240);
     add ("Interpret", Column::artist, 170);
     add ("BPM", Column::bpm, 62);
     add ("Tonart", Column::key, 66);
     add ("Dauer", Column::duration, 56);
-    add ("Video", Column::video, 52);
     add ("Album", Column::album, 150);
     add ("Genre", Column::genre, 100);
     add ("Tags", Column::tags, 110);
@@ -158,7 +158,17 @@ LibraryPanel::LibraryPanel (ControlRegistry& r, AudioServices& a, SettingsManage
     add ("Aufgenommen", Column::added, 110, false);
     header.setSortColumnId (sortColumn, sortForwards);
     if (const auto saved = settings.get ("library.columns", {}).toString(); saved.isNotEmpty())
+    {
         header.restoreFromString (saved);
+        // Bis 1.4 stand die Spalte weiter rechts und war breiter.
+        if (! settings.get ("library.columns.v", false))
+        {
+            header.moveColumn ((int) Column::video, 0);
+            header.setColumnWidth ((int) Column::video, 30);
+            header.setColumnVisible ((int) Column::video, true);
+        }
+    }
+    settings.set ("library.columns.v", true);
     if (const int c = header.getSortColumnId(); c != 0)
     {
         sortColumn = c;
@@ -366,8 +376,9 @@ juce::String LibraryPanel::cellText (const LibraryTrack& t, Column c) const
         case Column::added:      return date (t.addedAt);
         case Column::video:
         {
-            const auto v = library.getVideos (t.stored.id);
-            return ! v.has_value() ? juce::String() : v->empty() ? juce::String ("ohne") : v->size() == 1 ? T8 ("✓") : juce::String (v->size());
+            const auto v = library.countVideos (t.stored.id);
+            return v.automatic ? T8 ("Video über den Dateinamen gefunden") : v.count == 1 ? T8 ("Video fest zugeordnet") : v.count > 1 ? juce::String (v.count) + " Videos fest zugeordnet"
+                 : library.getVideos (t.stored.id).has_value() ? juce::String ("Bewusst ohne Video") : juce::String();
         }
         case Column::lastPlayed: return date (t.lastPlayed);
     }
@@ -385,6 +396,17 @@ void LibraryPanel::paintCell (juce::Graphics& g, int row, int column, int w, int
         star.addStar ({ (float) w * 0.5f, (float) h * 0.5f }, 5, 3.0f, 6.5f);
         g.setColour (t->favorite ? colours::warning : colours::outline);
         g.fillPath (star);
+        return;
+    }
+    if (column == (int) Column::video)
+    {
+        // Hell = fest zugeordnet, blass = selbst gefunden
+        if (const auto v = library.countVideos (t->stored.id); v.count > 0)
+        {
+            g.setColour (v.automatic ? colours::dimText : colours::accent);
+            g.setFont (uiFont (14.0f, true));
+            g.drawText ("V", 0, 0, w, h, juce::Justification::centred, false);
+        }
         return;
     }
     g.setColour (t->missing ? juce::Colour (0xffe06666) : column == (int) Column::title ? colours::text : colours::text.withAlpha (0.75f));

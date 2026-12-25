@@ -65,6 +65,7 @@ Ist weder die Ausgabe an noch die Video-Sektion sichtbar, gibt sie das Grafikger
 - **Compositor:** Je Ebene ein Durchlauf eines Shaders, der Übergang, Lage, Effekt, Farbe, Maske und Mischmodus zusammen rechnet.
 - **Beat-Uhr** für Clips und Effekte: läuft gleichmäßig und rastet auf das Master-Deck ein.
 - **Zuordnung** (`track_videos`): kein Eintrag = automatische Suche, leerer Pfad = bewusst kein Video. Automatische Funde werden nicht gespeichert, damit neue Dateien sofort gelten.
+- **V in der Bibliothek:** `VideoManager::findMatches` sucht im Hintergrund zu allen Tracks passende Videonamen (jeder Ordner wird einmal gelesen) und meldet sie an `MusicLibrary::setFoundVideos`. Nur im Speicher, erneut bei geänderter Trackzahl oder neuem Videoordner. Feste Zuordnungen stehen in `track_videos`.
 - **Abgleich der Tonspuren** (`AudioAlign`): Fingerabdrücke nach Haitsma und Kalker (32 Bit je 10 ms, 300 bis 2000 Hz). Zuerst das grobe Tempo zwischen 0,92 und 1,08 an zwölf Stellen, dann die beste Stelle je 8-Sekunden-Fenster;
   aus der Steigung folgt das genaue Tempo, ein Viterbi-Weg mit Strafe je Sprung liefert die Schnitte. Ergebnis je Song und Video in `video_fits`, Handeinstellungen in `track_videos`; diese gehen vor. Eigener Thread mit niedriger Priorität.
 - **Schnitte:** Drei Sekunden vor einem Schnitt öffnet ein zweiter Dekoder an der neuen Stelle, der Wechsel ist ein Tausch wie bei Loops.

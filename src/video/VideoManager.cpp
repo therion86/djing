@@ -196,6 +196,18 @@ std::map<juce::String, juce::File> VideoManager::indexFolder (const juce::File& 
     return found;
 }
 
+static juce::File findByName (const juce::File& song, const juce::String& artist, const juce::String& title, const std::map<juce::String, juce::File>& index)
+{
+    // Nur der Titel allein wäre zu ungenau.
+    juce::StringArray names { VideoManager::normalised (song.getFileNameWithoutExtension()) };
+    if (artist.isNotEmpty() && title.isNotEmpty())
+        names.addArray ({ VideoManager::normalised (artist + " - " + title), VideoManager::normalised (title + " - " + artist) });
+    for (const auto& name : names)
+        if (const auto it = index.find (name); it != index.end())
+            return it->second;
+    return {};
+}
+
 juce::File VideoManager::findVideoFor (const juce::File& song, const juce::String& artist, const juce::String& title, const std::map<juce::String, juce::File>& index)
 {
     for (auto* extension : { "mp4", "m4v", "mov", "mkv", "avi", "wmv", "webm" })
@@ -203,14 +215,60 @@ juce::File VideoManager::findVideoFor (const juce::File& song, const juce::Strin
             return f;
     if (isVideoFile (song) && makeThumbnail (song, 16, 9).isValid())        // mp4 kann auch nur Ton enthalten
         return song;
-    // Nur der Titel allein wäre zu ungenau.
-    juce::StringArray names { normalised (song.getFileNameWithoutExtension()) };
-    if (artist.isNotEmpty() && title.isNotEmpty())
-        names.addArray ({ normalised (artist + " - " + title), normalised (title + " - " + artist) });
-    for (const auto& name : names)
-        if (const auto it = index.find (name); it != index.end())
-            return it->second;
-    return {};
+    return findByName (song, artist, title, index);
+}
+
+void VideoManager::findMatches()
+{
+    // Für das V in der Bibliothek: dieselben Regeln wie findVideoFor, aber jeder Ordner wird nur einmal gelesen.
+    struct Song { std::int64_t id; juce::File file; juce::String artist, title; };
+    std::vector<Song> songs;
+    for (const auto id : library.query (MusicLibrary::View::all, 0, {}, (MusicLibrary::Column) 0, true))
+        if (auto* t = library.find (id); t != nullptr && ! t->missing)
+            songs.push_back ({ id, t->file(), t->stored.artist, t->stored.title });
+    matching = true;
+    matchAgain = false;
+    matchedTracks = library.size();
+    pool.addJob ([this, weak = std::weak_ptr<bool> (alive), stopped = stop, songs = std::move (songs), names = index, own = ownPicture]
+    {
+        static const std::map<juce::String, juce::File> none;
+        std::map<juce::String, std::set<juce::String>> folders;        // Ordner -> Videodateien in Kleinbuchstaben
+        std::unordered_set<std::int64_t> found;
+        for (auto& s : songs)
+        {
+            if (*stopped) return;
+            const auto parent = s.file.getParentDirectory();
+            const auto [it, fresh] = folders.try_emplace (parent.getFullPathName());
+            if (fresh)
+                for (const auto& e : juce::RangedDirectoryIterator (parent, false, "*", juce::File::findFiles))
+                {
+                    if (*stopped) return;
+                    if (isVideoFile (e.getFile())) it->second.insert (e.getFile().getFileName().toLowerCase());
+                }
+            const auto self = s.file.getFileName().toLowerCase(), stem = s.file.getFileNameWithoutExtension().toLowerCase();
+            bool any = false;
+            for (auto* extension : { ".mp4", ".m4v", ".mov", ".mkv", ".avi", ".wmv", ".webm" })
+                any = any || (stem + extension != self && it->second.contains (stem + extension));
+            any = any || findByName (s.file, s.artist, s.title, names != nullptr ? *names : none) != juce::File();
+            if (! any && isVideoFile (s.file))
+            {
+                const auto path = s.file.getFullPathName();
+                const auto known = own->find (path);
+                // Dateien, die nur in der Cloud liegen, würde das Öffnen herunterladen.
+                const auto attributes = GetFileAttributesW (path.toWideCharPointer());
+                if (known != own->end()) any = known->second;
+                else if (attributes != INVALID_FILE_ATTRIBUTES && (attributes & (0x00400000 | FILE_ATTRIBUTE_OFFLINE)) == 0)
+                    any = (*own)[path] = makeThumbnail (s.file, 16, 9).isValid();
+            }
+            if (any) found.insert (s.id);
+        }
+        juce::MessageManager::callAsync ([this, weak, found = std::move (found)]
+        {
+            if (weak.lock() == nullptr) return;
+            matching = false;
+            library.setFoundVideos (found);
+        });
+    });
 }
 
 static bool sameSources (const std::vector<SongVideo>& a, const std::vector<SongVideo>& b)
@@ -307,6 +365,25 @@ void VideoManager::keepOverride (int d)
     resolve (d);
 }
 
+void VideoManager::assignToDeck (int d, const juce::File& f)
+{
+    setOverride (d, f);
+    auto& deck = decks[(size_t) d];
+    if (deck.track == nullptr || deck.track->libraryId == 0 || deck.override_ != f || ! isVideoFile (f)) return;
+    keepOverride (d);
+    report (T8 ("Video gehört jetzt fest zu diesem Song: ") + deck.track->title);
+}
+
+void VideoManager::removeFromSong (int d, const juce::File& f)
+{
+    const auto& deck = decks[(size_t) d];
+    if (deck.track == nullptr) return;
+    auto videos = library.getVideos (deck.track->libraryId);
+    if (! videos.has_value() || std::erase_if (*videos, [&f] (auto& v) { return v.file == f; }) == 0) return;
+    library.setVideos (deck.track->libraryId, videos->empty() ? std::nullopt : videos);
+    resolve (d);
+}
+
 void VideoManager::resolve (int d)
 {
     auto& deck = decks[(size_t) d];
@@ -345,6 +422,7 @@ void VideoManager::resolve (int d)
                     auto& state = decks[(size_t) d].state;
                     state.searching = false;
                     const auto& t = *decks[(size_t) d].track;
+                    library.setFoundVideo (t.libraryId, found != juce::File());
                     const std::vector<SongVideo> videos = found == juce::File() ? std::vector<SongVideo>() : std::vector<SongVideo> { fitted (t.libraryId, t.file, SongVideo { found }) };
                     if (! sameSources (videos, state.videos) || state.origin == Origin::none)
                         scene.decks[(size_t) d].revision = nextRevision++;
@@ -548,6 +626,7 @@ void VideoManager::rescanFolder()
     const int job = ++scanJob;
     index = nullptr;
     scanning = folder != juce::File();
+    matchAgain = true;
     if (scanning)
         pool.addJob ([this, weak = std::weak_ptr<bool> (alive), stopped = stop, job, dir = folder]
         {
@@ -558,6 +637,7 @@ void VideoManager::rescanFolder()
                     return;
                 index = found;
                 scanning = false;
+                matchAgain = true;
                 for (int d = 0; d < numDecks; ++d)
                     resolve (d);
             });
@@ -643,6 +723,8 @@ void VideoManager::timerCallback()
         else if (t != nullptr && deck.libraryRevision != library.getVideoRevision())
             resolve (d);
     }
+    if (! matching && ! scanning && ! library.isImporting() && (matchAgain || matchedTracks != library.size()))
+        findMatches();
     if (scene.titleRevision != nowPlaying.getTextRevision() || ! (scene.titleLook == nowPlaying.getLook()))
         publish();
     engine.shownDeck = nowPlaying.getShownDeck();
