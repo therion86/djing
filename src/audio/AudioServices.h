@@ -21,5 +21,6 @@ struct AudioServices
     ControllerManager& controllers;
     VideoManager& video;
     LightManager& light;
+    ControlRegistry& controls;
 };
 }

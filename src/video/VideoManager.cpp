@@ -1,4 +1,6 @@
 #include "VideoManager.h"
+#include "audio/AudioAlign.h"
+#include "audio/AudioDecoder.h"
 #include "core/Text.h"
 #include "library/MusicLibrary.h"
 
@@ -77,6 +79,7 @@ VideoManager::~VideoManager()
     *stop = true;
     stopTimer();
     pool.removeAllJobs (true, 10000);
+    fitPool.removeAllJobs (true, 10000);
 }
 
 void VideoManager::outputSwitched (bool on)
@@ -210,6 +213,100 @@ juce::File VideoManager::findVideoFor (const juce::File& song, const juce::Strin
     return {};
 }
 
+static bool sameSources (const std::vector<SongVideo>& a, const std::vector<SongVideo>& b)
+{
+    return std::equal (a.begin(), a.end(), b.begin(), b.end(), [] (auto& x, auto& y) { return x.sameSource (y); });
+}
+
+SongVideo VideoManager::fitted (std::int64_t track, const juce::File& song, const SongVideo& v)
+{
+    if (! v.isUntouched() || ! isVideoFile (v.file) || v.file == song) return v;
+    const auto key = fitKey (song, v.file);
+    if (! fits.contains (key) && track != 0)
+        if (const auto known = library.getVideoFit (track, v.file)) fits[key] = *known;
+    if (const auto it = fits.find (key); it != fits.end())
+    {
+        auto result = it->second;
+        result.loop = v.loop;
+        return result;
+    }
+    startFit (track, song, v.file);
+    return v;
+}
+
+void VideoManager::fitAgain (std::int64_t track, const juce::File& song, const juce::File& video)
+{
+    fits.erase (fitKey (song, video));
+    startFit (track, song, video);
+}
+
+void VideoManager::startFit (std::int64_t track, const juce::File& song, const juce::File& file)
+{
+    const auto key = fitKey (song, file);
+    if (! fitting.insert (key).second) return;
+    fitPool.addJob ([this, weak = std::weak_ptr<bool> (alive), halt = stop, track, song, file, key]
+    {
+        const MediaFoundationScope mf;
+        juce::String error;
+        const auto a = AudioSketch::read (song, *halt, error), b = AudioSketch::read (file, *halt, error);
+        const auto found = alignAudio (a, b, *halt);
+        if (halt->load()) return;
+        SongVideo v { file };
+        v.fit = found.parts.empty() ? SongVideo::Fit::none : SongVideo::Fit::automatic;
+        if (! found.parts.empty())
+        {
+            v.speed = found.speed;
+            v.offset = found.parts[0].song - found.parts[0].video / found.speed;
+            for (size_t i = 1; i < found.parts.size(); ++i) v.cuts.push_back ({ found.parts[i].song, found.parts[i].video });
+        }
+        juce::MessageManager::callAsync ([this, weak, track, v, key]
+        {
+            if (weak.lock() == nullptr) return;
+            fitting.erase (key);
+            fits[key] = v;
+            if (track != 0) library.setVideoFit (track, v);
+            report (v.fit == SongVideo::Fit::automatic ? T8 ("Video an den Song angepasst: ") + v.file.getFileNameWithoutExtension()
+                                                       : T8 ("Song im Video nicht wiedergefunden, es startet mit dem Song: ") + v.file.getFileNameWithoutExtension());
+            for (int d = 0; d < numDecks; ++d)
+                if (decks[(size_t) d].track != nullptr && decks[(size_t) d].track->libraryId == track) resolve (d);
+            sendChangeMessage();
+        });
+    });
+}
+
+void VideoManager::readPeaks (const juce::File& song, const juce::File& video, std::function<void (Peaks, Peaks)> done)
+{
+    pool.addJob ([weak = std::weak_ptr<bool> (alive), halt = stop, song, video, done]
+    {
+        const MediaFoundationScope mf;
+        juce::String error;
+        auto a = AudioSketch::read (song, *halt, error).peaks, b = AudioSketch::read (video, *halt, error).peaks;
+        juce::MessageManager::callAsync ([weak, done, a = std::move (a), b = std::move (b)] { if (weak.lock() != nullptr) done (a, b); });
+    });
+}
+
+void VideoManager::showVideo (int d, int i)
+{
+    if (std::exchange (scene.decks[(size_t) d].skip, i) != i) publish();
+}
+
+void VideoManager::keepOverride (int d)
+{
+    auto& deck = decks[(size_t) d];
+    if (deck.track == nullptr || deck.track->libraryId == 0 || deck.override_ == juce::File()) return;
+    auto videos = library.getVideos (deck.track->libraryId).value_or (std::vector<SongVideo>());
+    SongVideo front { deck.override_ };
+    if (const auto it = std::find_if (videos.begin(), videos.end(), [&] (auto& v) { return v.file == deck.override_; }); it != videos.end())
+    {
+        front = *it;
+        videos.erase (it);
+    }
+    videos.insert (videos.begin(), front);
+    deck.override_ = juce::File();
+    library.setVideos (deck.track->libraryId, videos);
+    resolve (d);
+}
+
 void VideoManager::resolve (int d)
 {
     auto& deck = decks[(size_t) d];
@@ -247,20 +344,21 @@ void VideoManager::resolve (int d)
                         return;
                     auto& state = decks[(size_t) d].state;
                     state.searching = false;
-                    const std::vector<SongVideo> videos = found == juce::File() ? std::vector<SongVideo>() : std::vector<SongVideo> { SongVideo { found } };
-                    if (videos != state.videos || state.origin == Origin::none)
-                    {
-                        state.videos = videos;
-                        state.origin = videos.empty() ? Origin::none : Origin::automatic;
+                    const auto& t = *decks[(size_t) d].track;
+                    const std::vector<SongVideo> videos = found == juce::File() ? std::vector<SongVideo>() : std::vector<SongVideo> { fitted (t.libraryId, t.file, SongVideo { found }) };
+                    if (! sameSources (videos, state.videos) || state.origin == Origin::none)
                         scene.decks[(size_t) d].revision = nextRevision++;
-                    }
+                    state.videos = videos;
+                    state.origin = videos.empty() ? Origin::none : Origin::automatic;
                     publish();
                 });
             });
         }
     }
+    if (deck.track != nullptr)
+        for (auto& v : deck.state.videos) v = fitted (deck.track->libraryId, deck.track->file, v);
     auto& target = scene.decks[(size_t) d];
-    if (target.track != deck.track || previous.videos != deck.state.videos)
+    if (target.track != deck.track || ! sameSources (previous.videos, deck.state.videos))
     {
         target.revision = nextRevision++;
         target.skip = 0;

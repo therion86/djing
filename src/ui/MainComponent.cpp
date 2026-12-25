@@ -95,7 +95,7 @@ MainComponent::MainComponent (ControlRegistry& r, SettingsManager& s, AudioServi
         settings.set ("layout.videoShare", layout.videoShare);
     };
 
-    const auto showLight = [this] (double v) { if (v >= 0.5) showLightWindow (registry, audio.light, this); else closeLightWindow(); };
+    const auto showLight = [this] (double v) { if (v >= 0.5) showLightWindow (registry, audio.light, settings, this); else closeLightWindow(); };
     subscriptions.push_back (registry.subscribe ("ui.show.light", showLight));
     if (registry.get ("ui.show.light").isOn())      // war beim letzten Mal offen; erst zeigen, wenn das Hauptfenster steht
         juce::MessageManager::callAsync ([safe = SafePointer<MainComponent> (this), this, showLight] { if (safe != nullptr) showLight (registry.get ("ui.show.light").get()); });
@@ -151,34 +151,25 @@ void MainComponent::updateDisplays()
 
 void MainComponent::paint (juce::Graphics& g) { g.fillAll (colours::background); }
 
-/** Q W E R: Cue, Play, Takt vor, Takt zurück für Deck A, A S D F für Deck B. Umschalt+Pfeil lädt den gewählten Song. Textfelder bekommen ihre Tasten vorher. */
-bool MainComponent::deckKey (const juce::KeyPress& key)
+/** Führt die belegte Funktion aus (Einstellungen, Seite Tastatur). Textfelder bekommen ihre Tasten vorher. */
+bool MainComponent::runKey (const juce::KeyPress& key)
 {
-    if (library.isVisible())
-        for (const auto& [code, deck] : { std::pair { juce::KeyPress::leftKey, 0 }, { juce::KeyPress::rightKey, 1 } })
-            if (key == juce::KeyPress (code, juce::ModifierKeys::shiftModifier, 0))
-            {
-                library.loadSelected (deck);
-                return true;
-            }
-    static constexpr struct { char key; int deck; const char* id; } keys[] { { 'q', 0, "cue" }, { 'w', 0, "play" }, { 'e', 0, "bar.forward" }, { 'r', 0, "bar.back" }, { 'a', 1, "cue" }, { 's', 1, "play" }, { 'd', 1, "bar.forward" }, { 'f', 1, "bar.back" } };
-    for (auto& k : keys)
-        if (key == juce::KeyPress (k.key))
-        {
-            auto& c = registry.get (deckId (k.deck, k.id));
-            if (! heldKeys.emplace (k.key, &c).second) return true;
-            if (c.spec.kind == ControlKind::toggle) c.toggle();
-            else c.set (1.0);                   // CUE wirkt, solange die Taste unten ist
-            return true;
-        }
-    return false;
+    const auto id = keys.find (key);
+    const bool loads = id.endsWith (".load");
+    if (id.isEmpty() || (loads && ! library.isVisible())) return false;
+    auto& c = registry.get (id);
+    if (! heldKeys.emplace (key.getKeyCode(), &c).second) return true;
+    if (loads)                                     library.loadSelected (id.substring (5).getIntValue() - 1);
+    else if (c.spec.kind == ControlKind::toggle)   c.toggle();
+    else                                           c.set (1.0);      // wirkt, solange die Taste unten ist
+    return true;
 }
 
 void MainComponent::releaseKeys()
 {
     std::erase_if (heldKeys, [] (auto& held)
     {
-        if (juce::KeyPress::isKeyCurrentlyDown (juce::CharacterFunctions::toUpperCase ((juce::juce_wchar) held.first))) return false;
+        if (juce::KeyPress::isKeyCurrentlyDown (held.first)) return false;
         if (held.second->spec.kind == ControlKind::trigger) held.second->set (0.0);
         return true;
     });
@@ -186,12 +177,7 @@ void MainComponent::releaseKeys()
 
 bool MainComponent::keyPressed (const juce::KeyPress& key)
 {
-    if (deckKey (key)) return true;
-    if (key == juce::KeyPress::F11Key)
-    {
-        registry.get ("ui.fullscreen").toggle();
-        return true;
-    }
+    if (runKey (key)) return true;
     if (key == juce::KeyPress::escapeKey && registry.get ("controller.learn").isOn())
     {
         registry.get ("controller.learn").set (0.0);
@@ -203,24 +189,11 @@ bool MainComponent::keyPressed (const juce::KeyPress& key)
         return true;
     }
 
-    if (key == juce::KeyPress ('0', juce::ModifierKeys::ctrlModifier, 0))
-    {
-        registry.get ("ui.show.waves").toggle();
-        return true;
-    }
     if (key == juce::KeyPress ('f', juce::ModifierKeys::ctrlModifier, 0) && library.isVisible())
     {
         library.focusSearch();
         return true;
     }
-
-    static const char* const ids[] { "ui.fourdecks", "ui.show.mixer", "ui.show.effects", "ui.show.library", "ui.show.video", "nowplaying.on", "video.output", "ui.show.light", "light.blackout" };
-    for (int i = 0; i < 9; ++i)
-        if (key == juce::KeyPress ('1' + i, juce::ModifierKeys::ctrlModifier, 0))
-        {
-            registry.get (ids[i]).toggle();
-            return true;
-        }
     return false;
 }
 
@@ -233,7 +206,7 @@ void MainComponent::openSettings()
     }
 
     juce::DialogWindow::LaunchOptions o;
-    o.content.setOwned (new SettingsView (registry, audio, settings.getFile()));
+    o.content.setOwned (new SettingsView (registry, audio, settings));
     o.dialogTitle = "Djing - Einstellungen";
     o.dialogBackgroundColour = colours::panel;
     o.componentToCentreAround = this;

@@ -1097,6 +1097,9 @@ struct LightTests : juce::UnitTest
         {
             DatabaseManager d (dir.getChildFile ("library.db"));            // Stand von Version 1.2.0
             DatabaseManager::Statement (d, "DROP TABLE track_lights").run();
+            DatabaseManager::Statement (d, "DROP TABLE video_fits").run();
+            for (auto* sql : { "ALTER TABLE track_videos DROP COLUMN speed", "ALTER TABLE track_videos DROP COLUMN cuts", "ALTER TABLE track_videos DROP COLUMN fit" })
+                DatabaseManager::Statement (d, sql).run();
             DatabaseManager::Statement (d, "PRAGMA user_version = 3").run();
         }
         {

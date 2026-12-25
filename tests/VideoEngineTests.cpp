@@ -29,6 +29,16 @@ struct LiveAudio : juce::Thread
     AudioEngine& engine;
 };
 
+/** Von Hand eingestelltes Video mit allem, was die Datenbank behalten muss. */
+static SongVideo adjusted (const juce::File& f)
+{
+    SongVideo v { f, -2.0, 0.5, 0.0, true };
+    v.speed = 1.0166;
+    v.cuts = { { 25.5, 28.06 }, { 53.25, 56.157 } };
+    v.fit = SongVideo::Fit::manual;
+    return v;
+}
+
 struct VideoEngineTests : juce::UnitTest
 {
     VideoEngineTests() : UnitTest ("Video-Engine") {}
@@ -325,7 +335,17 @@ struct VideoManagerTests : juce::UnitTest
             expect (pumpUntil ([&] { return video.getDeckState (0).videos.empty(); }));
             library.setVideos (id, std::nullopt);
             expect (pumpUntil ([&] { return shows (0, oneVideo); }), "wieder automatisch");
-            library.setVideos (id, std::vector<SongVideo> { SongVideo { other, -2.0, 0.5, 0.0, true } });
+            SongVideo full { other, 1.25, 0.5, 2.0, false };
+            full.speed = 1.0166; full.cuts = { { 25.5, 28.06 }, { 53.25, 56.157 } }; full.fit = SongVideo::Fit::manual;
+            library.setVideos (id, std::vector<SongVideo> { full });
+            const auto back = library.getVideos (id);
+            expect (back.has_value() && back->size() == 1 && back->front() == full, "Tempo und Schnitte bleiben gespeichert");
+            auto found = SongVideo { other, -2.2 };
+            found.speed = 1.0166; found.cuts = full.cuts; found.fit = SongVideo::Fit::automatic;
+            library.setVideoFit (id, found);
+            expect (library.getVideoFit (id, other) == found && ! library.getVideoFit (id, one).has_value());
+            expect (video.fitted (id, one, SongVideo { other, 3.0 }).offset == 3.0, "Handarbeit bleibt unangetastet");
+            library.setVideos (id, std::vector<SongVideo> { adjusted (other) });
 
             beginTest ("Clip-Matrix: mehrere Dateien, tauschen, Vorschaubild");
             video.setClips (0, 6, { oneVideo, one, other, twoVideo });
@@ -392,7 +412,7 @@ struct VideoManagerTests : juce::UnitTest
         expect (video.getPresetNames() == juce::StringArray { "Eins", "Zwei" } && video.getPreset() == "Zwei" && ! video.isPresetModified() && video.getSize() == juce::Point<int> (3840, 1080), "Mapping-Presets");
         expect (video.getMapping().screens[0].slices[0].grid[12] == MapPoint (0.61f, 0.43f), "Mapping");
         const auto v = library.getVideos (id);
-        expect (v.has_value() && v->size() == 1 && (*v)[0] == SongVideo { other, -2.0, 0.5, 0.0, true });
+        expect (v.has_value() && v->size() == 1 && (*v)[0] == adjusted (other));
         library.remove ({ id });
         expect (! library.getVideos (id).has_value());
         pumpUntil ([&] { return ! video.isScanning(); });

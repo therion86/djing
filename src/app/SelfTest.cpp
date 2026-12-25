@@ -9,6 +9,7 @@
 #include "ui/MappingEditor.h"
 #include "ui/GridEditor.h"
 #include "ui/MainComponent.h"
+#include "ui/KeyboardPage.h"
 #include "ui/SettingsView.h"
 #include "ui/VideoDialogs.h"
 #include "video/NowPlaying.h"
@@ -501,7 +502,53 @@ static void checkVideo (AppContext& app, MainComponent& main, const juce::File& 
     const auto id = app.loader.getTrack (0)->libraryId;
     app.library.setVideos (id, std::vector<SongVideo> { SongVideo { files[0], 12.5 }, SongVideo { files[1] } });
     SongVideoEditor editor (app.audio, id);
+    pumpMessages (1500);
+    checkTree (editor, "Videos zum Song", errors);
     savePng (editor, dir.getChildFile ("video-zuordnung.png"));
+}
+
+/** Belegt Tasten über die Einstellungsseite um und drückt sie im Hauptfenster. */
+static void checkKeyboard (AppContext& app, MainComponent& main, const juce::File& dir, juce::StringArray& errors)
+{
+    const auto expect = [&errors] (bool ok, const char* what) { if (! ok) errors.add (juce::String ("Tastatur: ") + what); };
+    auto& r = app.registry;
+    KeyMap keys (app.settings);
+    SettingsView view (r, app.audio, app.settings);
+    view.showTab (1);
+    auto* page = findChild<KeyboardPage> (view);
+    if (page == nullptr) return expect (false, "Seite fehlt");
+    const juce::KeyPress space (juce::KeyPress::spaceKey), ctrlK ('k', juce::ModifierKeys::ctrlModifier, 0);
+    const auto counts = [&r] (const char* id, const auto& press) { auto& c = r.get (id); const auto n = c.pressCount(); const bool used = press(); c.set (0.0); return used && c.pressCount() == n + 1; };
+
+    for (size_t i = 0; i < KeyMap::actions().size(); ++i)
+    {
+        const auto& a = KeyMap::actions()[i];
+        expect (r.get (a.id).isImplemented(), "Funktion ohne Wirkung");
+        expect (! a.standard.isValid() || (keys.find (a.standard) == a.id && KeyMap::whyReserved (a.standard).isEmpty()), "Standardtaste doppelt oder gesperrt");
+    }
+    page->capture ("deck.1.sync");
+    expect (page->keyPressed (space) && keys.find (space) == "deck.1.sync", "Leertaste belegen");
+    page->capture ("deck.2.hotcue.1");
+    page->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
+    expect (! page->keyPressed (space) && ! keys.get ("deck.2.hotcue.1").isValid(), "Esc bricht nicht ab");
+    page->capture ("deck.2.hotcue.1");
+    page->keyPressed (juce::KeyPress ('f', juce::ModifierKeys::ctrlModifier, 0));
+    expect (! keys.get ("deck.2.hotcue.1").isValid(), "feste Taste vergeben");
+    page->keyPressed (juce::KeyPress ('d'));                // gehoert noch "Takt vor" auf Deck B
+    expect (keys.find (juce::KeyPress ('d')) == "deck.2.hotcue.1" && ! keys.get ("deck.2.bar.forward").isValid(), "Taste wird nicht umgehaengt");
+    page->capture ("deck.2.bar.forward");
+    page->keyPressed (ctrlK);
+    expect (counts ("deck.2.bar.forward", [&] { return main.keyPressed (ctrlK); }), "neue Taste wirkt nicht im Hauptfenster");
+    if (! savePng (view, dir.getChildFile ("einstellungen-tastatur.png"))) expect (false, "Screenshot");
+    checkTree (view, "Tastatur-Seite", errors);
+
+    app.settings.save();
+    SettingsManager reloaded (app.settings.getFile());
+    expect (KeyMap (reloaded).find (ctrlK) == "deck.2.bar.forward" && KeyMap (reloaded).find (juce::KeyPress ('d')) == "deck.2.hotcue.1", "Belegung wird nicht gespeichert");
+    keys.resetAll();
+    app.settings.save();
+    SettingsManager again (app.settings.getFile());
+    expect (KeyMap (again).find (juce::KeyPress ('d')) == "deck.2.bar.forward" && KeyMap (again).find (space).isEmpty(), "Standard wiederherstellen");
 }
 
 /** Patch, Bedienung und Ansichten des Lichtfensters. Die Ausgabe bleibt aus, es geht nichts ins Netz. */
@@ -525,7 +572,7 @@ static void checkLight (AppContext& app, const juce::File& dir, juce::StringArra
     juce::String maKey;
     expect (light.importFixture (maFile, maKey).wasOk() && light.findType (maKey) != nullptr && light.removeType (maKey).wasOk(), "MA-Import");
 
-    LightView view (r, light);
+    LightView view (r, light, app.settings);
     view.setSize (1060, 736);
     auto* table = findChild<juce::TableListBox> (view);
     auto* colour = findChild<juce::Component> (view, [] (auto& c) { return c.getName() == "Farbe"; });
@@ -1005,6 +1052,8 @@ int runUiSelfTest (AppContext& app, const juce::File& dir)
         r.get ("ui.show.waves").set (1.0);
         r.dispatchChanges();
 
+        checkKeyboard (app, main, dir, errors);
+
         // Tastenkürzel über den echten Eingabeweg
         const bool before = r.get ("ui.show.mixer").isOn();
         if (! main.keyPressed (juce::KeyPress ('2', juce::ModifierKeys::ctrlModifier, 0)) || r.get ("ui.show.mixer").isOn() == before)
@@ -1033,10 +1082,10 @@ int runUiSelfTest (AppContext& app, const juce::File& dir)
             errors.add ("Screenshot des Grid-Editors fehlgeschlagen");
     }
 
-    SettingsView view (r, app.audio, app.settings.getFile());
+    SettingsView view (r, app.audio, app.settings);
     if (! savePng (view, dir.getChildFile ("einstellungen.png")))
         errors.add ("Screenshot der Einstellungen fehlgeschlagen");
-    view.showTab (1);
+    view.showTab (2);
     auto external = app.devices.getConfig();
     external.routing.external = true;
     app.devices.apply (external);
@@ -1051,7 +1100,7 @@ int runUiSelfTest (AppContext& app, const juce::File& dir)
     if (! savePng (view, dir.getChildFile ("einstellungen-audio.png")))
         errors.add ("Screenshot der Einstellungen fehlgeschlagen");
 
-    view.showTab (5);
+    view.showTab (6);
     if (app.library.addFolder (dir).failed())
         errors.add ("Musikordner laesst sich nicht hinzufuegen");
     for (const auto end = juce::Time::getMillisecondCounter() + 20000; app.library.isChecking() && juce::Time::getMillisecondCounter() < end;)
@@ -1063,17 +1112,17 @@ int runUiSelfTest (AppContext& app, const juce::File& dir)
     if (! savePng (view, dir.getChildFile ("einstellungen-bibliothek.png")))
         errors.add ("Screenshot der Einstellungen fehlgeschlagen");
 
-    view.showTab (6);
+    view.showTab (7);
     if (! savePng (view, dir.getChildFile ("einstellungen-titelanzeige.png")))
         errors.add ("Screenshot der Einstellungen fehlgeschlagen");
 
-    view.showTab (6);
+    view.showTab (7);
     pumpMessages (50);
     checkTree (view, "Video-Seite", errors);
     if (! savePng (view, dir.getChildFile ("einstellungen-video.png")))
         errors.add ("Screenshot der Einstellungen fehlgeschlagen");
 
-    view.showTab (5);
+    view.showTab (6);
     if (auto* list = findChild<juce::TableListBox> (view, [] (auto& t) { return t.getHeader().getNumColumns (false) == 3; }))
         list->selectRow (2);
     else

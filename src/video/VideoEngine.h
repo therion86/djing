@@ -58,6 +58,8 @@ public:
     void setScene (std::shared_ptr<const VideoScene>);
     void trigger (int layer, int column);           // column -1 = Layer leeren
     void setPreviewVisible (bool);
+    /** Zeigt in der Vorschau das Video dieses Decks, um es mit dem Song zu vergleichen; -1 = wie üblich. */
+    void setCheckDeck (int deck);
     /** Bild dieses Ausgangs für den Mapping-Editor mitrechnen; -1 = keiner. */
     void setMappingView (int output);
     /** Für den Belastungstest: Grafikgerät aufgeben wie nach einem Neustart des Treibers. */
@@ -99,7 +101,7 @@ private:
     std::vector<std::pair<int, int>> triggers;
     Status status;
     std::atomic<bool> previewVisible { false };
-    std::atomic<int> mappingView { -1 };
+    std::atomic<int> mappingView { -1 }, checkDeck { -1 };
     std::atomic<bool> deviceLost { false };
     std::shared_ptr<bool> alive = std::make_shared<bool> (true);
 };

@@ -20,6 +20,8 @@ public:
 
     /** WAV, AIFF, FLAC, OGG über JUCE; MP3, AAC, M4A, WMA über Media Foundation. */
     static std::unique_ptr<AudioDecoder> open (const juce::File&, juce::String& error);
+    /** Tonspur eines Videos; auch Formate, die nicht als Musik geladen werden. */
+    static std::unique_ptr<AudioDecoder> openVideo (const juce::File&, juce::String& error);
     static bool isSupported (const juce::File&);
     static juce::String fileChooserPattern();
 };

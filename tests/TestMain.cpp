@@ -11,6 +11,7 @@ int runFormatTool (const juce::File&);
 int runFixtureTool (const juce::File&);
 int runNodeTool();
 int runSoundTool (const juce::StringArray&);
+int runAlignTool (const juce::File& song, const juce::File& video);
 
 struct ConsoleRunner : juce::UnitTestRunner
 {
@@ -43,6 +44,8 @@ int main (int argc, char* argv[])
         return runNodeTool();
     if (argc == 3 && juce::String (argv[1]) == "--sound")          // <Textdatei mit einem Songpfad je Zeile>, nur lesend
         return runSoundTool (juce::StringArray::fromLines (juce::File (juce::String::fromUTF8 (argv[2])).loadFileAsString().trim()));
+    if (argc == 4 && juce::String (argv[1]) == "--align")          // <Song> <Video>, nur lesend
+        return runAlignTool (juce::File (juce::String::fromUTF8 (argv[2])), juce::File (juce::String::fromUTF8 (argv[3])));
     if (argc == 3 && juce::String (argv[1]) == "--library")
         return runLibraryTool (juce::String::fromUTF8 (argv[2]));
     if (const juce::StringArray args (argv + 1, argc - 1); args.contains ("--controllers"))

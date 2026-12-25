@@ -2,6 +2,7 @@
 #include "BoundControls.h"
 #include "core/Text.h"
 #include "audio/AudioServices.h"
+#include "VideoFitView.h"
 #include "video/VideoManager.h"
 
 namespace dj
@@ -40,11 +41,12 @@ private:
     juce::Slider speed, in, out;
 };
 
-/** Zuordnung der Videos zu einem Track mit Einsatzpunkt und Ausschnitt. */
-class SongVideoEditor : public juce::Component, private juce::ListBoxModel
+/** Zuordnung der Videos zu einem Track mit Einsatzpunkt, Tempo und Ausschnitt; vergleicht Song und Video in Bild und Ton. */
+class SongVideoEditor : public juce::Component, private juce::ListBoxModel, private juce::ChangeListener
 {
 public:
     SongVideoEditor (AudioServices&, std::int64_t track);
+    ~SongVideoEditor() override;
     void paint (juce::Graphics&) override;
     void resized() override;
     void addFiles (const juce::Array<juce::File>&);
@@ -52,6 +54,10 @@ private:
     int getNumRows() override { return (int) videos.size(); }
     void paintListBoxItem (int, juce::Graphics&, int w, int h, bool selected) override;
     void selectedRowsChanged (int) override { showSelected(); }
+    void changeListenerCallback (juce::ChangeBroadcaster*) override { showSelected(); }     // Vergleich fertig
+    /** Gewähltes Video mit allem, was Djing selbst herausgefunden hat. */
+    SongVideo resolved (const SongVideo&);
+    void changeSelected (const SongVideo&, bool finished);
     void showSelected();
     void save();
     void updateMode();
@@ -64,7 +70,8 @@ private:
     juce::ComboBox mode;
     juce::ListBox list { {}, this };
     juce::TextButton add { T8 ("Hinzufügen ...") }, remove { "Entfernen" }, up { "Nach oben" }, down { "Nach unten" }, position { "Aus dem Deck ..." };
-    juce::Slider offset, start, end;
+    juce::Slider offset, speed, start, end;
+    VideoFitView fit;
     juce::ToggleButton loop { "Video wiederholen, solange der Song dauert" };
     std::unique_ptr<juce::FileChooser> chooser;
 };

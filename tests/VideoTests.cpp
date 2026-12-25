@@ -223,6 +223,14 @@ struct VideoSyncTests : juce::UnitTest
         expectWithinAbsoluteError (forSong (v, 12.5).seconds, 5.5, 1e-9);
         expectWithinAbsoluteError (forSong ({ {}, -4.0, 0.0, 0.0, true }, 0.0).seconds, 4.0, 1e-9);
 
+        SongVideo fitted { {}, -2.0 };
+        fitted.speed = 1.02;
+        fitted.cuts = { { 50.0, 80.0 }, { 100.0, 90.0 } };
+        expectWithinAbsoluteError (forSong (fitted, 10.0).seconds, 12.24, 1e-9);
+        expectWithinAbsoluteError (forSong (fitted, 60.0).seconds, 90.2, 1e-9);
+        expectWithinAbsoluteError (forSong (fitted, 110.0).seconds, 100.2, 1e-9);
+        expect (! fitted.isUntouched() && SongVideo { juce::File ("C:\\a.mp4") }.isUntouched());
+
         beginTest ("Automatischer Wechsel und Crossfader-Seiten");
         expect (switchBeats (0) == 0 && switchBeats (1) == 16 && switchBeats (4) == 128);
         expect (switchedIndex (0.0, 16, 3, 0) == 0 && switchedIndex (15.99, 16, 3, 0) == 0 && switchedIndex (16.0, 16, 3, 0) == 1 && switchedIndex (48.0, 16, 3, 0) == 0);

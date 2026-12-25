@@ -11,8 +11,10 @@ Jede Version braucht hier einen Abschnitt. Sein Text erscheint im Release auf Gi
 - Lichteffekte mit der Maus zeichnen: Punkte in der Verlaufskurve ziehen, Zwischenpunkte per Doppelklick, Zeitleiste für Dauer und Überblendung
 - Ansicht *Parallel*: Wellenformen der Decks über die ganze Breite direkt untereinander im selben Zeitmaßstab, für Übergänge (Strg+0)
 - Tasten für die Decks: Q W E R und A S D F für Cue, Play, einen Takt vor und zurück, Umschalt+Pfeil lädt den gewählten Song
+- Tasten frei belegbar unter *Einstellungen → Tastatur*, auch für Sync, Loops, Pitch Bend und Hot Cues auf allen vier Decks
 - Farben der Wellenformen wählbar: Deckfarbe, Lautstärke oder Frequenzen
 - Bibliothek: Lupe in den Spalten Titel und Interpret, ein Klick sucht direkt danach
+- Musikvideos passen sich selbst an den Song an: Djing vergleicht die Tonspuren und gleicht Einsatz, Tempo und zusätzliche Szenen aus. Ansicht zum Prüfen und Nachstellen mit Bild und beiden Tonspuren
 - Seite *Verbindung*: Bei sACN gibt es keine Node-Suche mehr, sie wird dort nicht gebraucht
 
 **Geändert**

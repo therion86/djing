@@ -349,9 +349,9 @@ void VideoPanel::showMenu (Cell c)
         m.addItem ("Jetzt anderes Video zeigen ...", track != nullptr, false, [this, c] { chooseFiles (c); });
         m.addItem (T8 ("Zurück zum Video des Songs"), manual, false, [this, c] { video.setOverride (c.column, {}); });
         m.addSeparator();
-        m.addItem ("Videos dieses Songs dauerhaft festlegen ...", track != nullptr && track->libraryId != 0, false, [this, track] { showSongVideoEditor (audio, track->libraryId, this); });
+        m.addItem ("Videos dieses Songs festlegen und anpassen ...", track != nullptr && track->libraryId != 0, false, [this, track] { showSongVideoEditor (audio, track->libraryId, this); });
         if (any && track != nullptr && track->libraryId != 0 && manual)
-            m.addItem ("Dieses Video dem Song dauerhaft zuordnen", [this, track, file] { video.addSongVideos (track->libraryId, { file }); });
+            m.addItem ("Dieses Video dem Song dauerhaft zuordnen und anpassen ...", [this, track, c] { video.keepOverride (c.column); showSongVideoEditor (audio, track->libraryId, this); });
     }
     m.showMenuAsync ({});
 }

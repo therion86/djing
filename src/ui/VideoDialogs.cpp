@@ -166,10 +166,14 @@ void ClipEditor::paint (juce::Graphics& g)
 }
 
 //==============================================================================
-SongVideoEditor::SongVideoEditor (AudioServices& a, std::int64_t id) : audio (a), track (id)
+SongVideoEditor::SongVideoEditor (AudioServices& a, std::int64_t id) : audio (a), track (id), fit (a, id)
 {
     const auto assigned = audio.library.getVideos (id);
     videos = assigned.value_or (std::vector<SongVideo>());
+    // Ohne eigene Zuordnung das zeigen, was gerade auf dem Deck läuft
+    for (int d = 0; d < numDecks && ! assigned.has_value(); ++d)
+        if (const auto t = audio.loader.getTrack (d); t != nullptr && t->libraryId == id && audio.video.getDeckState (d).origin == VideoManager::Origin::automatic && videos.empty())
+            for (auto& v : audio.video.getDeckState (d).videos) videos.push_back ({ v.file });
     mode.addItemList ({ "Automatisch suchen (gleicher Name)", "Diese Videos verwenden", "Kein Video" }, 1);
     mode.setSelectedId (! assigned.has_value() ? 1 : assigned->empty() ? 3 : 2, juce::dontSendNotification);
     mode.onChange = [this] { save(); updateMode(); };
@@ -199,29 +203,78 @@ SongVideoEditor::SongVideoEditor (AudioServices& a, std::int64_t id) : audio (a)
     setUpSeconds (offset, -120.0, juce::jmax (60.0, t != nullptr ? t->duration : 600.0), 0.0);
     setUpSeconds (start, 0.0, 600.0, 0.0);
     setUpSeconds (end, 0.0, 600.0, 0.0);
+    speed.setSliderStyle (juce::Slider::LinearHorizontal);
+    speed.setTextBoxStyle (juce::Slider::TextBoxRight, false, 84, 22);
+    speed.setRange (90.0, 110.0, 0.01);
+    speed.setTextValueSuffix (" %");
+    speed.setColour (juce::Slider::thumbColourId, colours::accent);
+    speed.setTooltip (T8 ("Über 100 % läuft das Video schneller als in der Datei. Der Song bleibt, wie er ist."));
+    fit.onChange = [this] (const SongVideo& v, bool finished) { changeSelected (v, finished); };
+    fit.onAutomatic = [this]
+    {
+        const int row = list.getSelectedRow();
+        auto* t = audio.library.find (track);
+        if (row < 0 || row >= (int) videos.size() || t == nullptr) return;
+        videos[(size_t) row] = SongVideo { videos[(size_t) row].file, 0.0, 0.0, 0.0, videos[(size_t) row].loop };
+        audio.video.fitAgain (track, t->file(), videos[(size_t) row].file);
+        if (mode.getSelectedId() == 2) save();
+        showSelected();
+    };
+    audio.video.addChangeListener (this);
     offset.setTooltip (T8 ("Stelle im Song, an der das Video beginnt. Negativ: Das Video ist beim Songanfang schon gelaufen."));
     end.setTooltip ("0 = bis zum Ende des Videos");
-    for (auto* s : { &offset, &start, &end })
+    for (auto* s : { &offset, &speed, &start, &end })
     {
-        s->setDoubleClickReturnValue (true, 0.0);
+        s->setDoubleClickReturnValue (true, s == &speed ? 100.0 : 0.0);
         s->onDragEnd = [this] { save(); };
         s->onValueChange = [this, s]
         {
             const int row = list.getSelectedRow();
             if (row < 0 || row >= (int) videos.size()) return;
-            auto& v = videos[(size_t) row];
-            v.offset = offset.getValue(); v.start = start.getValue(); v.end = end.getValue();
-            list.repaintRow (row);
-            if (! s->isMouseButtonDown()) save();
+            auto v = resolved (videos[(size_t) row]);
+            // Nur den bewegten Wert übernehmen; die anderen Regler zeigen gerundete Zahlen.
+            if (s == &offset)
+            {
+                for (auto& c : v.cuts) c.video -= (offset.getValue() - v.offset) * v.speed;     // alles gemeinsam verschieben
+                v.offset = offset.getValue();
+            }
+            else if (s == &speed) v.speed = speed.getValue() * 0.01;
+            else if (s == &start) v.start = start.getValue();
+            else                  v.end = end.getValue();
+            v.fit = SongVideo::Fit::manual;
+            changeSelected (v, ! s->isMouseButtonDown());
         };
     }
     loop.onClick = [this] { if (const int row = list.getSelectedRow(); row >= 0 && row < (int) videos.size()) { videos[(size_t) row].loop = loop.getToggleState(); save(); } };
-    for (auto* x : std::initializer_list<juce::Component*> { &mode, &list, &add, &remove, &up, &down, &position, &offset, &start, &end, &loop })
+    for (auto* x : std::initializer_list<juce::Component*> { &mode, &list, &add, &remove, &up, &down, &position, &offset, &speed, &start, &end, &loop, &fit })
         addAndMakeVisible (x);
     list.selectRow (0);
-    setSize (640, 440);
+    setSize (940, 760);
     showSelected();
     updateMode();
+}
+
+SongVideoEditor::~SongVideoEditor() { audio.video.removeChangeListener (this); }
+
+SongVideo SongVideoEditor::resolved (const SongVideo& v)
+{
+    auto* t = audio.library.find (track);
+    return t != nullptr ? audio.video.fitted (track, t->file(), v) : v;
+}
+
+void SongVideoEditor::changeSelected (const SongVideo& v, bool finished)
+{
+    const int row = list.getSelectedRow();
+    if (row < 0 || row >= (int) videos.size()) return;
+    videos[(size_t) row] = v;
+    if (mode.getSelectedId() == 1)          // wer von Hand einstellt, will genau dieses Video behalten
+    {
+        mode.setSelectedId (2, juce::dontSendNotification);
+        updateMode();
+    }
+    else showSelected();
+    list.repaintRow (row);
+    if (finished) save();
 }
 
 void SongVideoEditor::addFiles (const juce::Array<juce::File>& files)
@@ -258,7 +311,8 @@ void SongVideoEditor::save()
 void SongVideoEditor::updateMode()
 {
     const bool own = mode.getSelectedId() == 2;
-    for (auto* x : std::initializer_list<juce::Component*> { &list, &remove, &up, &down })
+    list.setEnabled (mode.getSelectedId() != 3);
+    for (auto* x : std::initializer_list<juce::Component*> { &remove, &up, &down })
         x->setEnabled (own);
     showSelected();
 }
@@ -266,13 +320,13 @@ void SongVideoEditor::updateMode()
 void SongVideoEditor::showSelected()
 {
     const int row = list.getSelectedRow();
-    const bool ok = mode.getSelectedId() == 2 && row >= 0 && row < (int) videos.size();
-    const auto v = ok ? videos[(size_t) row] : SongVideo {};
-    offset.setValue (v.offset, juce::dontSendNotification);
-    start.setValue (v.start, juce::dontSendNotification);
-    end.setValue (v.end, juce::dontSendNotification);
+    const bool ok = mode.getSelectedId() != 3 && row >= 0 && row < (int) videos.size();
+    const auto v = ok ? resolved (videos[(size_t) row]) : SongVideo {};
+    for (auto [s, value] : { std::pair { &offset, v.offset }, { &speed, v.speed * 100.0 }, { &start, v.start }, { &end, v.end } })
+        if (! s->isMouseButtonDown()) s->setValue (value, juce::dontSendNotification);
+    fit.setVideo (v, juce::jmax (0, row));
     loop.setToggleState (v.loop, juce::dontSendNotification);
-    for (auto* x : std::initializer_list<juce::Component*> { &offset, &start, &end, &loop, &position })
+    for (auto* x : std::initializer_list<juce::Component*> { &offset, &speed, &start, &end, &loop, &position })
         x->setEnabled (ok);
 }
 
@@ -307,7 +361,7 @@ void SongVideoEditor::paintListBoxItem (int row, juce::Graphics& g, int w, int h
     g.setFont (uiFont (14.0f));
     g.drawText ((missing ? "[fehlt] " : "") + v.file.getFileName(), 6, 0, w - 130, h, juce::Justification::centredLeft, true);
     g.setColour (colours::dimText);
-    g.drawText ("ab " + juce::String (v.offset, 2) + " s", w - 120, 0, 112, h, juce::Justification::centredRight);
+    g.drawText ("ab " + juce::String (resolved (v).offset, 2) + " s", w - 120, 0, 112, h, juce::Justification::centredRight);
 }
 
 void SongVideoEditor::resized()
@@ -315,23 +369,26 @@ void SongVideoEditor::resized()
     auto area = getLocalBounds().reduced (14).withTrimmedTop (28);
     mode.setBounds (area.removeFromTop (26).withTrimmedLeft (130).withWidth (300));
     area.removeFromTop (8);
-    auto bottom = area.removeFromBottom (4 * 32);
-    area.removeFromBottom (8);
-    auto buttons = area.removeFromRight (120);
-    area.removeFromRight (8);
-    list.setBounds (area);
+    auto top = area.removeFromTop (4 * 27);
+    auto buttons = top.removeFromRight (120);
+    top.removeFromRight (8);
+    list.setBounds (top);
     for (auto* b : { &add, &remove, &up, &down })
-    {
-        b->setBounds (buttons.removeFromTop (26));
-        buttons.removeFromTop (6);
-    }
-    const auto row = [&bottom] { return bottom.removeFromTop (32).withTrimmedLeft (130).reduced (0, 3); };
-    auto r = row();
-    position.setBounds (r.removeFromRight (120));
-    offset.setBounds (r.withTrimmedRight (8));
-    start.setBounds (row().withTrimmedRight (128));
-    end.setBounds (row().withTrimmedRight (128));
-    loop.setBounds (row());
+        b->setBounds (buttons.removeFromTop (27).withTrimmedBottom (3));
+    area.removeFromTop (10);
+    auto bottom = area.removeFromBottom (3 * 32);
+    area.removeFromBottom (8);
+    fit.setBounds (area);
+
+    auto right = bottom.removeFromRight (bottom.getWidth() / 2).withTrimmedLeft (16);
+    const auto row = [] (juce::Rectangle<int>& side) { return side.removeFromTop (32).withTrimmedLeft (110).reduced (0, 3); };
+    auto r = row (bottom);
+    position.setBounds (r.removeFromRight (110));
+    offset.setBounds (r.withTrimmedRight (6));
+    speed.setBounds (row (bottom));
+    start.setBounds (row (right));
+    end.setBounds (row (right));
+    loop.setBounds (row (right));
 }
 
 void SongVideoEditor::paint (juce::Graphics& g)
@@ -344,8 +401,8 @@ void SongVideoEditor::paint (juce::Graphics& g)
         g.drawText (t->stored.artist + (t->stored.artist.isEmpty() ? "" : " - ") + t->stored.title, area.removeFromTop (22), juce::Justification::centredLeft, true);
     g.setFont (uiFont (13.0f));
     g.drawText ("Videos", mode.getBounds().withX (14).withWidth (120), juce::Justification::centredLeft);
-    for (auto [c, name] : { std::pair<juce::Component*, const char*> { &offset, "Einsatz im Song" }, { &start, "Anfang im Video" }, { &end, "Ende im Video" }, { &loop, "Schleife" } })
-        g.drawText (name, c->getBounds().withX (14).withWidth (120), juce::Justification::centredLeft);
+    for (auto [c, name] : { std::pair<juce::Component*, const char*> { &offset, "Einsatz im Song" }, { &speed, "Tempo" }, { &start, "Anfang im Video" }, { &end, "Ende im Video" }, { &loop, "Schleife" } })
+        g.drawText (name, c->getBounds().withX (c->getX() - 110).withWidth (106), juce::Justification::centredLeft);
 }
 
 void showSongVideoEditor (AudioServices& audio, std::int64_t track, juce::Component* parent)
@@ -359,6 +416,6 @@ void showSongVideoEditor (AudioServices& audio, std::int64_t track, juce::Compon
     o.escapeKeyTriggersCloseButton = true;
     o.useNativeTitleBar = true;
     o.resizable = true;
-    o.launchAsync();
+    if (auto* window = o.launchAsync()) window->setResizeLimits (820, 660, 4000, 3000);
 }
 }

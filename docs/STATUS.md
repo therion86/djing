@@ -45,9 +45,13 @@ Punkte ziehen, Zwischenpunkt per Doppelklick, Überblendungen und Schrittgrenzen
 
 **Nicht geprüft:** Eindruck an der echten Lampe mit der neuen Schlagerkennung, Verzögerung zwischen Ton und Licht (sie wird bei Sound nicht ausgeglichen), Betrieb mit externem Mixer.
 
+## Video an den Song anpassen (1.5.0)
+
+Djing findet Einsatz, Tempo und Schnitte selbst, dazu eine Ansicht zum Prüfen und Verschieben. Getestet mit künstlicher Musik (Vorspann, 1,66 % anderes Tempo, zusätzliche Szene, Rauschen, falsches Lied, Stille) und mit einem echten Musikvideo (Falco, Jeanny): In zwei Albumfassungen zu 100 % gefunden, Tempo 1,66 % langsamer als die CD, zwei kleine Schnitte; ein anderes Lied wurde abgelehnt. **Nicht geprüft:** weitere echte Videos, Schnitte mit großen Sprüngen bei hochauflösendem Material.
+
 ## Decktasten, Lupe, Wellenfarben (1.5.0)
 
-Q W E R und A S D F für Cue, Play, Takt vor und zurück; Lupe in den Spalten Titel und Interpret; Farben der Wellenformen nach Deck, Lautstärke oder Frequenzen (`ui.wave.colours`). Automatisch getestet. CUE halten per Tastatur ist vom Benutzer bestätigt. **Nicht von Hand bestätigt:** Halten von CUE, Hot Cues, Loop Roll und Pitch Bend am S4 MK3.
+Q W E R und A S D F für Cue, Play, Takt vor und zurück; Lupe in den Spalten Titel und Interpret; Farben der Wellenformen nach Deck, Lautstärke oder Frequenzen (`ui.wave.colours`). Tasten änderbar unter *Einstellungen → Tastatur* (`KeyMap`, gespeichert als `keys.<Control-ID>`). Automatisch getestet. CUE halten per Tastatur ist vom Benutzer bestätigt. **Nicht von Hand bestätigt:** Halten von CUE, Hot Cues, Loop Roll und Pitch Bend am S4 MK3.
 
 ## Ansicht Parallel: Wellenformen untereinander (1.5.0)
 

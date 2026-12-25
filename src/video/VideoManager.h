@@ -29,9 +29,21 @@ public:
     const DeckState& getDeckState (int deck) const { return decks[(size_t) deck].state; }
     /** Anderes Video für den geladenen Track, bis ein neuer geladen wird. Leere Datei = zurück zur Zuordnung. */
     void setOverride (int deck, const juce::File&);
+    /** Zeigt eines der Videos dieses Decks, solange kein automatischer Wechsel eingestellt ist. */
+    void showVideo (int deck, int index);
+    /** Ordnet das auf das Deck gezogene Video dem Song dauerhaft zu, vor allen anderen. */
+    void keepOverride (int deck);
     void nextVideo();                                                           // für das gerade gezeigte Deck
     /** Hängt Videos an einen Track der Bibliothek an. */
     void addSongVideos (std::int64_t track, const juce::Array<juce::File>&);
+    /** Ergänzt ein noch nicht eingestelltes Video um Tempo, Einsatz und Schnitte aus dem Vergleich der Tonspuren.
+        Ist noch nichts bekannt, beginnt der Vergleich im Hintergrund; danach folgt eine ChangeMessage. */
+    SongVideo fitted (std::int64_t track, const juce::File& song, const SongVideo&);
+    bool isFitting (const juce::File& song, const juce::File& video) const { return fitting.contains (fitKey (song, video)); }
+    void fitAgain (std::int64_t track, const juce::File& song, const juce::File& video);
+    /** Lautstärkeverlauf beider Tonspuren zum Zeichnen, 100 Werte je Sekunde. done läuft auf dem Message-Thread. */
+    using Peaks = std::vector<std::uint8_t>;
+    void readPeaks (const juce::File& song, const juce::File& video, std::function<void (Peaks song, Peaks video)> done);
     /** Sucht ein passendes Video: gleicher Name im selben Ordner, der Song selbst, dann der Videoordner. */
     static juce::File findVideoFor (const juce::File& song, const juce::String& artist, const juce::String& title, const std::map<juce::String, juce::File>& index);
     static std::map<juce::String, juce::File> indexFolder (const juce::File&, const std::atomic<bool>& stop);
@@ -81,6 +93,8 @@ private:
     void timerCallback() override;
     void publish();
     void resolve (int deck);
+    static juce::String fitKey (const juce::File& song, const juce::File& video) { return song.getFullPathName() + "|" + video.getFullPathName(); }
+    void startFit (std::int64_t track, const juce::File& song, const juce::File& video);
     void saveClips();
     void report (const juce::String& m) { if (onMessage) onMessage (m); }
     void outputSwitched (bool on);
@@ -106,11 +120,13 @@ private:
     bool scanning = false;
     int scanJob = 0;
     std::map<juce::String, juce::Image> thumbnails;
-    std::set<juce::String> requested, broken;
+    std::set<juce::String> requested, broken, fitting;
+    std::map<juce::String, SongVideo> fits;
     std::vector<ControlRegistry::Subscription> subscriptions;
     std::shared_ptr<std::atomic<bool>> stop = std::make_shared<std::atomic<bool>> (false);
     std::shared_ptr<bool> alive = std::make_shared<bool> (true);
     VideoEngine engine;
     juce::ThreadPool pool { juce::ThreadPoolOptions{}.withNumberOfThreads (2).withThreadName ("Djing Videodateien").withDesiredThreadPriority (juce::Thread::Priority::low) };
+    juce::ThreadPool fitPool { juce::ThreadPoolOptions{}.withNumberOfThreads (1).withThreadName ("Djing Videoabgleich").withDesiredThreadPriority (juce::Thread::Priority::low) };
 };
 }

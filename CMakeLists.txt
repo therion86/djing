@@ -37,6 +37,7 @@ set(DJING_CORE_SOURCES
     src/diagnostics/PerformanceMonitor.cpp
     src/diagnostics/GpuMonitor.cpp
     src/audio/DeckEngine.cpp
+    src/audio/AudioAlign.cpp
     src/audio/TrackAnalyzer.cpp
     src/audio/EffectsEngine.cpp
     src/audio/MixerEngine.cpp
@@ -91,11 +92,14 @@ target_sources(Djing PRIVATE
     src/ui/EffectsPanel.cpp
     src/ui/GridEditor.cpp
     src/ui/NowPlayingPage.cpp
+    src/ui/KeyMap.cpp
+    src/ui/KeyboardPage.cpp
     src/ui/LibraryPage.cpp
     src/ui/ControllerPage.cpp
     src/ui/LibraryPanel.cpp
     src/ui/VideoPanel.cpp
     src/ui/VideoDialogs.cpp
+    src/ui/VideoFitView.cpp
     src/ui/VideoPage.cpp
     src/ui/MappingEditor.cpp
     src/ui/LightWindow.cpp
@@ -124,7 +128,7 @@ target_link_libraries(Djing PRIVATE djing_options
 
 enable_testing()
 juce_add_console_app(DjingTests PRODUCT_NAME "DjingTests")
-target_sources(DjingTests PRIVATE ${DJING_CORE_SOURCES} tests/TestMain.cpp tests/CoreTests.cpp tests/AudioTests.cpp tests/DjTests.cpp tests/LibraryTests.cpp tests/NowPlayingTests.cpp tests/ControllerTests.cpp tests/VideoTests.cpp tests/VideoEngineTests.cpp tests/MappingTests.cpp tests/LightTests.cpp tests/DiagnosticTools.cpp tests/DeviceTest.cpp)
+target_sources(DjingTests PRIVATE ${DJING_CORE_SOURCES} tests/TestMain.cpp tests/CoreTests.cpp tests/AudioTests.cpp tests/DjTests.cpp tests/LibraryTests.cpp tests/NowPlayingTests.cpp tests/ControllerTests.cpp tests/VideoTests.cpp tests/VideoEngineTests.cpp tests/MappingTests.cpp tests/LightTests.cpp tests/AlignTests.cpp tests/DiagnosticTools.cpp tests/DeviceTest.cpp)
 target_include_directories(DjingTests PRIVATE src)
 target_link_libraries(DjingTests PRIVATE djing_options
     juce::juce_events juce::juce_graphics

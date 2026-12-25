@@ -53,7 +53,7 @@ struct AppContext
     LightManager light { registry, settings.getFile().getParentDirectory() };
     LightSync lightSync { registry, engine, loader, library, nowPlaying, light };
     AudioDevices devices { engine, registry, settings };    // zuletzt: stoppt den Audio-Callback zuerst
-    AudioServices audio { engine, loader, devices, library, nowPlaying, controllers, video, light };
+    AudioServices audio { engine, loader, devices, library, nowPlaying, controllers, video, light, registry };
     std::vector<ControlRegistry::Subscription> persistence;
     juce::Array<juce::File> startTracks;    // --track-a bis --track-d
 

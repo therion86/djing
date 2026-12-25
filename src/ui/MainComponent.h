@@ -2,6 +2,7 @@
 #include "Bars.h"
 #include "DeckPanel.h"
 #include "EffectsPanel.h"
+#include "KeyMap.h"
 #include "LayoutEngine.h"
 #include "LibraryPanel.h"
 #include "MixerPanel.h"
@@ -43,7 +44,7 @@ public:
     bool keyPressed (const juce::KeyPress&) override;
 
 private:
-    bool deckKey (const juce::KeyPress&);
+    bool runKey (const juce::KeyPress&);
     void releaseKeys();
     void changeListenerCallback (juce::ChangeBroadcaster*) override { repaint(); }     // Lernrahmen
     void openSettings();
@@ -52,8 +53,9 @@ private:
     ControlRegistry& registry;
     SettingsManager& settings;
     AudioServices& audio;
+    KeyMap keys { settings };
     LayoutState layout;
-    std::map<int, Control*> heldKeys;           // gedrückte Decktasten; Wiederholungen der Tastatur zählen nicht
+    std::map<int, Control*> heldKeys;           // gedrückte Tasten; Wiederholungen der Tastatur zählen nicht
     int dragStart = 0;
 
     TopBar topBar;

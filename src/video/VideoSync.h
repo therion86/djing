@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_core/juce_core.h>
 #include <cmath>
+#include <vector>
 
 namespace dj
 {
@@ -11,6 +12,18 @@ struct SongVideo
     double offset = 0.0;            // Stelle im Song, an der das Video beginnt; negativ = Video läuft beim Songanfang schon
     double start = 0.0, end = 0.0;  // Ausschnitt des Videos; end <= start = bis zum Ende
     bool loop = true;
+
+    /** Ab song (Sekunden im Song) geht es bei video (Sekunden in der Datei) weiter, für zusätzliche oder fehlende Szenen. */
+    struct Cut { double song = 0.0, video = 0.0; bool operator== (const Cut&) const = default; };
+    double speed = 1.0;             // Sekunden im Video je Sekunde im Song
+    std::vector<Cut> cuts;          // nach song sortiert
+    enum class Fit { open, automatic, manual, none };       // offen, an der Tonspur angepasst, von Hand, Tonspur passt nicht
+    Fit fit = Fit::open;
+
+    /** Noch nichts eingestellt: Djing darf selbst anpassen. */
+    bool isUntouched() const { return fit == Fit::open && *this == SongVideo { file, 0.0, 0.0, 0.0, loop }; }
+    /** Dieselbe Datei mit demselben Ausschnitt; nur sonst muss das Video neu geöffnet werden. */
+    bool sameSource (const SongVideo& o) const { return file == o.file && loop == o.loop && std::abs (start - o.start) + std::abs (end - o.end) < 1.0e-9; }
     bool operator== (const SongVideo&) const = default;
 };
 
@@ -23,7 +36,11 @@ namespace videosync
     inline Time forSong (const SongVideo& v, double songSeconds) noexcept
     {
         const double t = songSeconds - v.offset;
-        return { t >= -1.0e-6, juce::jmax (0.0, t) + v.start };
+        Time result { t >= -1.0e-6, juce::jmax (0.0, t) * v.speed + v.start };
+        for (auto& c : v.cuts)
+            if (c.song <= songSeconds)
+                if (const double x = c.video + (songSeconds - c.song) * v.speed; true) result = { x >= -1.0e-6, juce::jmax (0.0, x) };
+        return result;
     }
 
     /** Welches von count Videos gilt bei automatischem Wechsel alle beats Schläge? Hängt nur an der Songposition. */

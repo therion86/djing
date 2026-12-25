@@ -62,6 +62,8 @@ struct VideoEngine::Session
         struct Slot { int index = -1; std::unique_ptr<ClipPlayer> player; };
         std::uint32_t revision = 0;
         Slot current, next, looped;     // looped wartet am Anfang eines Loops, damit der Rücksprung ohne Suchen gelingt
+        Slot ahead;                     // wartet ebenso hinter dem nächsten Schnitt
+        double aheadCut = -1.0;
         double lastSong = 0.0;
         double freeTime = 0.0;
         ClipPlayer::Frame frame;
@@ -226,6 +228,25 @@ struct VideoEngine::Session
                     std::swap (v.current, v.looped);
                 v.looped.player->frameAt (videosync::forSong (s.videos[(size_t) v.looped.index], loopStart).seconds);
             }
+            // Nächster Schnitt: ein zweiter Dekoder steht schon an der neuen Stelle.
+            const auto& shown = s.videos[(size_t) v.current.index];
+            if (v.ahead.player != nullptr && (! sync || v.ahead.index != v.current.index || song < v.aheadCut - 4.0 || song > v.aheadCut + 1.0))
+                v.ahead = {};
+            if (v.ahead.player != nullptr && song >= v.aheadCut)
+            {
+                std::swap (v.current, v.ahead);
+                v.ahead = {};
+            }
+            if (sync && v.ahead.player == nullptr)
+                for (auto& cut : shown.cuts)
+                    if (cut.song > song && cut.song - song < 3.0 && std::abs (cut.video - videosync::forSong (shown, cut.song - 1.0e-4).seconds) > 0.3)
+                    {
+                        load (v.ahead, v.current.index);
+                        v.aheadCut = cut.song;
+                        break;
+                    }
+            if (v.ahead.player != nullptr)
+                v.ahead.player->frameAt (videosync::forSong (shown, v.aheadCut).seconds);
             v.lastSong = song;
             v.frame = fetch (v.current);
             if (! v.errorReported && v.current.player->getError().isNotEmpty())
@@ -427,7 +448,12 @@ struct VideoEngine::Session
         }
         LayerInput in;
         int deck = -1;
-        if (preview != nullptr)
+        if (const int check = engine.checkDeck.load(); check >= 0)
+        {
+            deck = check;
+            in.to = decks[(size_t) check].frame;
+        }
+        else if (preview != nullptr)
             in.to = preview->frameAt (time - previewStart);
         else
         {
@@ -500,6 +526,11 @@ void VideoEngine::trigger (int layer, int column)
 {
     { const juce::ScopedLock sl (lock); triggers.emplace_back (layer, column); }
     notify();
+}
+
+void VideoEngine::setCheckDeck (int d)
+{
+    if (checkDeck.exchange (d) != d) notify();
 }
 
 void VideoEngine::setPreviewVisible (bool v)
@@ -582,7 +613,7 @@ void VideoEngine::run()
     while (! threadShouldExit())
     {
         const int edited = mappingView.load();
-        if (! outputOn.isOn() && ! previewVisible.load() && edited < 0)
+        if (! outputOn.isOn() && ! previewVisible.load() && checkDeck.load() < 0 && edited < 0)
         {
             if (session != nullptr)
             {
@@ -698,7 +729,7 @@ void VideoEngine::run()
         const double elapsed = juce::jlimit (0.0, 0.25, (now - last) * 0.001);
         last = now;
         session->render (elapsed);
-        const bool showPreview = previewVisible.load();
+        const bool showPreview = previewVisible.load() || checkDeck.load() >= 0;
         int previewDeck = -1;
         juce::Image live, preview, mapped;
         int mappedOutput = -1;

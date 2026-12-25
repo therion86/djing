@@ -125,6 +125,19 @@ void DatabaseManager::migrate()
             CREATE INDEX track_lights_track ON track_lights (track_id);
             PRAGMA user_version = 4;)");
     }
+    if (version < 5)
+    {
+        // video_fits: selbst gefundene Anpassung eines Videos an einen Song. track_videos enthält nur, was von Hand eingestellt ist.
+        Transaction t (*this);
+        execute (R"(
+            ALTER TABLE track_videos ADD COLUMN speed REAL NOT NULL DEFAULT 1;
+            ALTER TABLE track_videos ADD COLUMN cuts TEXT NOT NULL DEFAULT '';
+            ALTER TABLE track_videos ADD COLUMN fit INTEGER NOT NULL DEFAULT 0;
+            CREATE TABLE video_fits (
+                track_id INTEGER NOT NULL REFERENCES tracks (id) ON DELETE CASCADE, path TEXT NOT NULL, stamp TEXT NOT NULL,
+                song_offset REAL NOT NULL, speed REAL NOT NULL, cuts TEXT NOT NULL, fit INTEGER NOT NULL, PRIMARY KEY (track_id, path));
+            PRAGMA user_version = 5;)");
+    }
 }
 
 void DatabaseManager::fail (const char* what) const

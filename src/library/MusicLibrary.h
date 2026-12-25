@@ -74,6 +74,9 @@ public:
     /** Von Hand zugeordnete Videos eines Tracks. nullopt = automatische Suche, leer = bewusst ohne Video. */
     std::optional<std::vector<SongVideo>> getVideos (std::int64_t id) const;
     void setVideos (std::int64_t id, const std::optional<std::vector<SongVideo>>&);
+    /** Selbst gefundene Anpassung eines Videos an diesen Song; gilt, solange sich die Videodatei nicht ändert. */
+    std::optional<SongVideo> getVideoFit (std::int64_t id, const juce::File& video) const;
+    void setVideoFit (std::int64_t id, const SongVideo&);
     std::uint32_t getVideoRevision() const { return videoRevision; }       // steigt mit jeder Änderung
     /** Lichteinsätze eines Tracks, nach Zeit sortiert. */
     std::vector<SongLight> getLights (std::int64_t id) const;

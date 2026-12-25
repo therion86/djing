@@ -35,7 +35,9 @@
 ## Video
 
 - **Einschalten:** oben *Video* (Strg+5), Bildschirm unter *Einstellungen → Video* wählen, dann **OUT** (Strg+7). Doppelklick auf die Ausgabe schließt sie.
-- **Video zum Song:** Djing sucht selbst ein Video mit gleichem Namen, zuerst im Ordner des Songs, dann im *Ordner mit Videos* aus den Einstellungen. Eigene Zuordnung: Videodatei auf die Zeile in der Bibliothek ziehen oder Rechtsklick → *Videos*. Dort stehen auch Einsatzpunkt, Ausschnitt und Schleife.
+- **Video zum Song:** Djing sucht selbst ein Video mit gleichem Namen, zuerst im Ordner des Songs, dann im *Ordner mit Videos* aus den Einstellungen. Eigene Zuordnung: Videodatei auf die Zeile in der Bibliothek ziehen oder Rechtsklick → *Videos*. Dort stehen auch Einsatzpunkt, Tempo, Ausschnitt und Schleife.
+- **Video passt sich selbst an:** Djing vergleicht im Hintergrund den Ton des Videos mit dem Song und stellt Einsatz und Tempo ein. Viele alte Musikvideos laufen 1 bis 4 % anders als die CD. Zusätzliche Szenen überspringt es mit einem Schnitt. Das dauert einmalig rund 10 Sekunden, das Ergebnis wird gespeichert. Song und Videodatei bleiben unverändert. Es klappt nur mit derselben Aufnahme, nicht mit Liveversionen oder Remixen, und nur mit eingeschaltetem **SYNC**.
+- **Prüfen und nachstellen:** Rechtsklick auf den Song → *Videos*. Song auf ein Deck laden und abspielen, dann siehst du das Bild zur Stelle und darunter beide Tonspuren. Passt es, liegen die Ausschläge übereinander. Klick in die Songspur springt, Mausrad zoomt. Videospur ziehen verschiebt das Video, mit Umschalt nur den Teil zwischen zwei Schnitten. Rechtsklick in die Videospur setzt oder löscht Schnitte. *Automatisch anpassen* verwirft deine Einstellung und vergleicht neu.
 - **Songzeile:** zeigt die Videos der Decks A bis D und das Ersatzbild für Songs ohne Video. Eine Datei auf ein Deck ziehen ersetzt das Video, bis ein neuer Track geladen wird.
 - **AUTO** blendet zum Video des hörbaren Decks. Ohne AUTO blendet der Video-Crossfader zwischen den Decks der linken und rechten Seite. **LINK** koppelt ihn an den Audio-Crossfader.
 - **SYNC:** Das Video folgt Position, Tempo, Loops und Sprüngen des Songs. Aus = es läuft frei.
@@ -173,6 +175,8 @@ Seite *Macros*: Platz wählen, mit **+ Schritt ...** Funktionen anhängen, z. B.
 - Pausen dauern mindestens 0,2 s. STROBE FREI, SPEICHERN, FLASH und andere Macros lassen sich nicht aufnehmen.
 
 ## Tastatur
+
+Das sind die Standardtasten. Unter *Einstellungen → Tastatur* änderst du sie: Feld anklicken, Taste drücken. Rechtsklick leert ein Feld. Dort lassen sich auch Sync, Key Lock, Slip, Loops, Pitch Bend und Hot Cues belegen, für alle vier Decks. Gehört die Taste schon einer anderen Funktion, wandert sie zur neuen. Fest bleiben Esc, Strg+F und die Tasten der Songliste.
 
 | Taste | Deck A | Deck B |
 |---|---|---|

@@ -11,6 +11,23 @@
 
 namespace dj
 {
+/** Schnitte als "song:video;song:video" in Sekunden. */
+static juce::String textOf (const std::vector<SongVideo::Cut>& cuts)
+{
+    juce::StringArray parts;
+    for (auto& c : cuts) parts.add (juce::String (c.song, 3) + ":" + juce::String (c.video, 3));
+    return parts.joinIntoString (";");
+}
+
+static std::vector<SongVideo::Cut> cutsFrom (const juce::String& text)
+{
+    std::vector<SongVideo::Cut> cuts;
+    for (auto& part : juce::StringArray::fromTokens (text, ";", {}))
+        if (part.containsChar (':')) cuts.push_back ({ part.upToFirstOccurrenceOf (":", false, false).getDoubleValue(), part.fromFirstOccurrenceOf (":", false, false).getDoubleValue() });
+    std::sort (cuts.begin(), cuts.end(), [] (auto& a, auto& b) { return a.song < b.song; });
+    return cuts;
+}
+
 static const char* const columnsSql =
     "SELECT t.id, t.path, t.title, t.artist, t.album, t.genre, t.comment, t.tags, t.duration, t.bpm, t.first_beat, t.music_key, "
     "t.cue, t.hot_cues, t.favorite, t.play_count, t.added_at, t.missing, t.analyzed, "
@@ -122,18 +139,40 @@ void MusicLibrary::load()
     while (p.step())
         playlists.push_back ({ p.getInt (0), p.getText (1) });
     songVideos.clear();
-    DatabaseManager::Statement v (database, "SELECT track_id, path, song_offset, video_start, video_end, looped FROM track_videos ORDER BY id");
+    DatabaseManager::Statement v (database, "SELECT track_id, path, song_offset, video_start, video_end, looped, speed, cuts, fit FROM track_videos ORDER BY id");
     while (v.step())
     {
         auto& list = songVideos[v.getInt (0)];
         if (const auto path = v.getText (1); path.isNotEmpty())
-            list.push_back ({ juce::File (path), v.getDouble (2), v.getDouble (3), v.getDouble (4), v.getInt (5) != 0 });
+            list.push_back ({ juce::File (path), v.getDouble (2), v.getDouble (3), v.getDouble (4), v.getInt (5) != 0,
+                              juce::jlimit (0.5, 2.0, v.getDouble (6)), cutsFrom (v.getText (7)), v.getInt (8) == (int) SongVideo::Fit::manual ? SongVideo::Fit::manual : SongVideo::Fit::open });
     }
     songLights.clear();
     DatabaseManager::Statement l (database, "SELECT track_id, song_offset, executor, cue FROM track_lights ORDER BY song_offset, id");
     while (l.step())
         songLights[l.getInt (0)].push_back ({ l.getDouble (1), juce::jlimit (0, numLightExecutors - 1, (int) l.getInt (2)), (int) l.getInt (3) });
     sendChangeMessage();
+}
+
+static juce::String stampOf (const juce::File& f) { return juce::String (f.getSize()) + "|" + juce::String (f.getLastModificationTime().toMilliseconds()); }
+
+std::optional<SongVideo> MusicLibrary::getVideoFit (std::int64_t id, const juce::File& video) const
+{
+    DatabaseManager::Statement s (const_cast<DatabaseManager&> (database), "SELECT song_offset, speed, cuts, fit FROM video_fits WHERE track_id = ? AND path = ? AND stamp = ?");
+    s.bind (id).bind (video.getFullPathName()).bind (stampOf (video));
+    if (! s.step()) return {};
+    SongVideo v { video, s.getDouble (0) };
+    v.speed = juce::jlimit (0.5, 2.0, s.getDouble (1));
+    v.cuts = cutsFrom (s.getText (2));
+    v.fit = s.getInt (3) == (int) SongVideo::Fit::automatic ? SongVideo::Fit::automatic : SongVideo::Fit::none;
+    return v;
+}
+
+void MusicLibrary::setVideoFit (std::int64_t id, const SongVideo& v)
+{
+    if (find (id) == nullptr) return;
+    DatabaseManager::Statement (database, "INSERT OR REPLACE INTO video_fits (track_id, path, stamp, song_offset, speed, cuts, fit) VALUES (?, ?, ?, ?, ?, ?, ?)")
+        .bind (id).bind (v.file.getFullPathName()).bind (stampOf (v.file)).bind (v.offset).bind (v.speed).bind (textOf (v.cuts)).bind ((int) v.fit).run();
 }
 
 std::optional<std::vector<SongVideo>> MusicLibrary::getVideos (std::int64_t id) const
@@ -149,12 +188,12 @@ void MusicLibrary::setVideos (std::int64_t id, const std::optional<std::vector<S
     {
         DatabaseManager::Transaction t (database);
         DatabaseManager::Statement (database, "DELETE FROM track_videos WHERE track_id = ?").bind (id).run();
-        DatabaseManager::Statement s (database, "INSERT INTO track_videos (track_id, path, song_offset, video_start, video_end, looped) VALUES (?, ?, ?, ?, ?, ?)");
+        DatabaseManager::Statement s (database, "INSERT INTO track_videos (track_id, path, song_offset, video_start, video_end, looped, speed, cuts, fit) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
         if (videos.has_value() && videos->empty())
-            s.bind (id).bind (juce::String()).bind (0.0).bind (0.0).bind (0.0).bind (true).run();
+            s.bind (id).bind (juce::String()).bind (0.0).bind (0.0).bind (0.0).bind (true).bind (1.0).bind (juce::String()).bind (0).run();
         else if (videos.has_value())
             for (auto& v : *videos)
-                s.bind (id).bind (v.file.getFullPathName()).bind (v.offset).bind (v.start).bind (v.end).bind (v.loop).run();
+                s.bind (id).bind (v.file.getFullPathName()).bind (v.offset).bind (v.start).bind (v.end).bind (v.loop).bind (v.speed).bind (textOf (v.cuts)).bind ((int) v.fit).run();
     }
     if (videos.has_value()) songVideos[id] = *videos;
     else                    songVideos.erase (id);

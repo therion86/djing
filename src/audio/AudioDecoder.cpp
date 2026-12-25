@@ -237,6 +237,15 @@ juce::String AudioDecoder::fileChooserPattern()
     return "*" + juceExtensions.joinIntoString (";*") + ";*" + mfExtensions.joinIntoString (";*");
 }
 
+std::unique_ptr<AudioDecoder> AudioDecoder::openVideo (const juce::File& file, juce::String& error)
+{
+    if (isSupported (file)) return open (file, error);
+    auto decoder = std::make_unique<MediaFoundationDecoder>();
+    if (decoder->open (file)) return decoder;
+    error = T8 ("Das Video hat keine lesbare Tonspur: ") + file.getFileName();
+    return nullptr;
+}
+
 std::unique_ptr<AudioDecoder> AudioDecoder::open (const juce::File& file, juce::String& error)
 {
     if (! file.existsAsFile())

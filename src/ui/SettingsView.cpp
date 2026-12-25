@@ -1,6 +1,7 @@
 #include "SettingsView.h"
 #include "AudioSettingsPage.h"
 #include "ControllerPage.h"
+#include "KeyboardPage.h"
 #include "LibraryPage.h"
 #include "NowPlayingPage.h"
 #include "VideoPage.h"
@@ -44,9 +45,6 @@ struct InterfacePage : juce::Component
         g.drawText (T8 ("Größe der Oberfläche"), 20, 20, 190, 26, juce::Justification::centredLeft);
         g.drawText ("Farben der Wellenformen", 20, 62, 190, 26, juce::Justification::centredLeft);
         g.drawText ("Einstellungen und Logs", 20, 104, 190, 26, juce::Justification::centredLeft);
-        g.setColour (colours::dimText);
-        g.drawFittedText (T8 ("Tastatur:  F11 Vollbild (Esc beendet)  ·  Strg+1 vier Decks  ·  Strg+2 Mixer  ·  Strg+3 Effekte  ·  Strg+4 Bibliothek  ·  Strg+5 Video  ·  Strg+6 Titelanzeige  ·  Strg+7 Videoausgabe"),
-                          getLocalBounds().reduced (20).withTrimmedTop (132).removeFromTop (60), juce::Justification::topLeft, 3);
     }
 
     juce::File file;
@@ -109,10 +107,11 @@ struct StatusPage : juce::Component, juce::ListBoxModel
 };
 }
 
-SettingsView::SettingsView (ControlRegistry& r, AudioServices& audio, const juce::File& file)
+SettingsView::SettingsView (ControlRegistry& r, AudioServices& audio, SettingsManager& settings)
 {
     const auto bg = colours::panel;
-    tabs.addTab (T8 ("Oberfläche"), bg, new InterfacePage (r, file), true);
+    tabs.addTab (T8 ("Oberfläche"), bg, new InterfacePage (r, settings.getFile()), true);
+    tabs.addTab ("Tastatur", bg, new KeyboardPage (r, settings), true);
     tabs.addTab ("Audio", bg, new AudioSettingsPage (r, audio), true);
     tabs.addTab ("Bibliothek", bg, new LibraryPage (audio.library), true);
     tabs.addTab ("Titelanzeige", bg, new NowPlayingPage (r, audio.nowPlaying), true);

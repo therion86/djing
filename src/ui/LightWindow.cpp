@@ -923,8 +923,8 @@ struct ConnectionPage : juce::Component, juce::ListBoxModel, juce::ChangeListene
 }
 
 //==============================================================================
-LightView::LightView (ControlRegistry& r, LightManager& m)
-    : registry (r), light (m), output (r, "light.output", "AUSGABE", colours::accent), blackout (r, "light.blackout", "BLACKOUT", colours::warning),
+LightView::LightView (ControlRegistry& r, LightManager& m, SettingsManager& s)
+    : registry (r), light (m), keys (s), output (r, "light.output", "AUSGABE", colours::accent), blackout (r, "light.blackout", "BLACKOUT", colours::warning),
       strobe (r, "light.strobe", "STROBE FREI", colours::warning), master (r, "light.master", {}, colours::accent, BoundSlider::Style::horizontal),
       store (r, "light.store", "SPEICHERN", colours::warning), clear (r, "light.clear", "HANDWERTE LEEREN", colours::warning),
       kind (r, "light.store.kind", { "Preset: alles", "Preset: Dimmer", "Preset: Farbe", "Preset: Position", "Preset: Strahl" })
@@ -987,9 +987,9 @@ void LightView::timerCallback()
 
 bool LightView::keyPressed (const juce::KeyPress& key)
 {
-    if (key == juce::KeyPress ('9', juce::ModifierKeys::ctrlModifier, 0)) registry.get ("light.blackout").toggle();
-    else if (key == juce::KeyPress ('8', juce::ModifierKeys::ctrlModifier, 0)) registry.get ("ui.show.light").set (0.0);
-    else return false;
+    const auto id = keys.find (key);
+    if (id != "light.blackout" && id != "ui.show.light") return false;
+    registry.get (id).toggle();
     return true;
 }
 
@@ -1023,10 +1023,10 @@ namespace
 {
 struct LightWindow : juce::DocumentWindow
 {
-    LightWindow (ControlRegistry& r, LightManager& m, juce::Component* parent) : DocumentWindow ("Djing - Licht", colours::background, allButtons), registry (r)
+    LightWindow (ControlRegistry& r, LightManager& m, SettingsManager& s, juce::Component* parent) : DocumentWindow ("Djing - Licht", colours::background, allButtons), registry (r)
     {
         setUsingNativeTitleBar (true);
-        setContentOwned (new LightView (r, m), true);
+        setContentOwned (new LightView (r, m, s), true);
         setResizable (true, false);
         setResizeLimits (1060, 736, 8000, 8000);
         centreAroundComponent (parent, getWidth(), getHeight());
@@ -1038,10 +1038,10 @@ struct LightWindow : juce::DocumentWindow
 std::unique_ptr<LightWindow> lightWindow;
 }
 
-void showLightWindow (ControlRegistry& r, LightManager& m, juce::Component* parent)
+void showLightWindow (ControlRegistry& r, LightManager& m, SettingsManager& s, juce::Component* parent)
 {
     if (lightWindow != nullptr) return lightWindow->toFront (true);
-    lightWindow = std::make_unique<LightWindow> (r, m, parent != nullptr ? parent->getTopLevelComponent() : nullptr);
+    lightWindow = std::make_unique<LightWindow> (r, m, s, parent != nullptr ? parent->getTopLevelComponent() : nullptr);
 }
 
 void closeLightWindow() { lightWindow.reset(); }

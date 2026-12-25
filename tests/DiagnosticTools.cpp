@@ -1,4 +1,5 @@
 #include "Rig.h"
+#include "audio/AudioAlign.h"
 #include "audio/AudioDecoder.h"
 #include "audio/SoundLevels.h"
 #include "audio/TrackAnalyzer.h"
@@ -204,4 +205,21 @@ int runSoundTool (const juce::StringArray& files)
     }
     if (songs > 0) std::cout << "\nBass im Mittel, Viertel getroffen: ruhig " << juce::roundToInt (sum[0] / songs) << " %, frei " << juce::roundToInt (sum[1] / songs) << " %" << std::endl;
     return 0;
+}
+
+/** Vergleicht einen Song mit der Tonspur seines Videos. Liest nur. */
+int runAlignTool (const juce::File& song, const juce::File& video)
+{
+    const MediaFoundationScope mf;
+    const std::atomic<bool> stop { false };
+    juce::String error;
+    const auto start = juce::Time::getMillisecondCounterHiRes();
+    const auto a = AudioSketch::read (song, stop, error), b = AudioSketch::read (video, stop, error);
+    const auto middle = juce::Time::getMillisecondCounterHiRes();
+    std::cout << "Song " << a.seconds() << " s, Video " << b.seconds() << " s, gelesen in " << middle - start << " ms " << error << std::endl;
+    const auto result = alignAudio (a, b, stop);
+    std::cout << "Gefunden: " << juce::String (result.matched * 100.0, 1) << " %, Tempo " << juce::String (result.speed, 5) << ", " << juce::Time::getMillisecondCounterHiRes() - middle << " ms" << std::endl;
+    for (auto& p : result.parts)
+        std::cout << "  ab Song " << juce::String (p.song, 2) << " s: Video " << juce::String (p.video, 2) << " s (Versatz " << juce::String (p.video - p.song, 2) << ")" << std::endl;
+    return result.parts.empty() ? 1 : 0;
 }

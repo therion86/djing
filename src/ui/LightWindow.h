@@ -1,5 +1,6 @@
 #pragma once
 #include "BoundControls.h"
+#include "KeyMap.h"
 #include "light/LightManager.h"
 
 namespace dj
@@ -8,7 +9,7 @@ namespace dj
 class LightView : public juce::Component, private juce::Timer
 {
 public:
-    LightView (ControlRegistry&, LightManager&);
+    LightView (ControlRegistry&, LightManager&, SettingsManager&);
     ~LightView() override;
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -19,6 +20,7 @@ private:
     void timerCallback() override;
     ControlRegistry& registry;
     LightManager& light;
+    KeyMap keys;
     BoundButton output, blackout, strobe;
     BoundSlider master;
     BoundButton store, clear;
@@ -32,6 +34,6 @@ private:
 };
 
 /** Eigenes Fenster neben dem Hauptfenster. Schließen schaltet ui.show.light aus. */
-void showLightWindow (ControlRegistry&, LightManager&, juce::Component* parent);
+void showLightWindow (ControlRegistry&, LightManager&, SettingsManager&, juce::Component* parent);
 void closeLightWindow();
 }
