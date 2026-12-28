@@ -145,6 +145,10 @@ Tabelle `sessions` (Datenbank-Version 6): ein Abend, angelegt mit dem ersten ges
 `Metadata::write` ändert eine Kopie neben dem Original, liest sie zurück, vergleicht den dekodierten Ton und tauscht dann mit `ReplaceFile`. Danach übernimmt die Datenbank Größe, Datum und Fingerabdruck, damit der Ordnerabgleich die Datei nicht für fremd geändert hält.
 M4A, FLAC und WMA schreibt das Eigenschaftensystem von Windows. MP3 nicht: Dort kürzte es im Test Kommentare und eigene Felder anderer Programme. `TagWriter` schreibt deshalb MP3, WAV, AIFF und OGG Vorbis selbst, kopiert unbekannte Felder unverändert und lehnt unklare Dateien ab.
 
+## Playlists mitnehmen
+
+`PlaylistFile` ist eine M3U8. Cues, Grid, Fingerabdruck, Datei- und Ordnername stehen als JSON in Zeilen mit `#DJING`, die andere Player als Kommentar überlesen sollten. Pfade sind relativ; der Import kopiert nichts von außerhalb des Ordners der Liste. `PlaylistTransfer.cpp` ordnet zu: Fingerabdruck, Interpret + Titel + Länge (2 s), Dateiname + Länge, Ordner darüber, sonst Auswahl im Dialog. Kopien entstehen unter einem Hilfsnamen und überschreiben nie eine fremde Datei. Alles läuft im Hintergrund auf dem Thread der Bibliothek.
+
 ## Stabilität
 
 - **SessionGuard** schreibt alle zwei Sekunden `sitzung.json` (Decks, Positionen) und löscht sie beim sauberen Beenden. Liegt sie beim Start noch da, werden die Tracks pausiert geladen. Bei einem Absturz entsteht ein Minidump, die letzten fünf bleiben.

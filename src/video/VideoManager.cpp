@@ -218,6 +218,15 @@ juce::File VideoManager::findVideoFor (const juce::File& song, const juce::Strin
     return findByName (song, artist, title, index);
 }
 
+std::function<juce::File (const LibraryTrack&)> VideoManager::getFinder() const
+{
+    return [names = index] (const LibraryTrack& t)
+    {
+        static const std::map<juce::String, juce::File> none;
+        return findVideoFor (t.file(), t.stored.artist, t.stored.title, names != nullptr ? *names : none);
+    };
+}
+
 void VideoManager::findMatches()
 {
     // Für das V in der Bibliothek: dieselben Regeln wie findVideoFor, aber jeder Ordner wird nur einmal gelesen.

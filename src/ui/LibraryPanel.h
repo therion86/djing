@@ -61,6 +61,16 @@ private:
     void setInsertRow (int row) { if (std::exchange (insertRow, row) != row) repaint(); }
     /** Speichert eine Playlist oder einen Abend als Text, eine Zeile je Track. */
     void exportText (View, std::int64_t listId, const juce::String& name);
+    void exportPlaylist (std::int64_t list, const juce::String& name, MusicLibrary::ExportKind);
+    /** Zeigt vorher, was da ist und was kopiert würde. */
+    void importPlaylist (const juce::File&);
+    void importPlaylistFolder (const juce::File&);
+    void confirmImport (std::shared_ptr<MusicLibrary::ImportPlan>);
+    void showReport (const juce::String& title, const juce::String& text, const MusicLibrary::TransferReport&);
+    juce::File importFolder() const;
+    juce::File importVideoFolder() const;
+    /** Zuletzt benutzter Ordner, sonst ein angesteckter Stick. */
+    juce::File transferFolder() const;
     juce::String listName() const;
     bool isOrdered() const { return view == View::history || view == View::playlist; }
     void setDropRow (int row) { if (std::exchange (dropRow, row) != row) table.repaint(); }
@@ -74,7 +84,7 @@ private:
     Ids selection() const;
     void showTrackMenu (int column);
     void showImportMenu();
-    void chooseFolder (const juce::String& title, std::function<void (juce::File)>);
+    void chooseFolder (const juce::String& title, std::function<void (juce::File)>, juce::File start = {});
     void editNotes (std::int64_t);
     void editTags (std::int64_t);
     /** Titel, Interpret, Album oder Genre direkt in der Zelle ändern. Eingabe oder ein Klick daneben speichert, Esc verwirft. */

@@ -32,7 +32,7 @@ static const char* const columnsSql =
     "SELECT t.id, t.path, t.title, t.artist, t.album, t.genre, t.comment, t.tags, t.duration, t.bpm, t.first_beat, t.music_key, "
     "t.cue, t.hot_cues, t.favorite, t.play_count, t.added_at, t.missing, t.analyzed, t.last_played FROM tracks t ";
 
-static juce::String cuesToText (const std::array<double, 8>& cues)
+juce::String MusicLibrary::cuesToText (const std::array<double, 8>& cues)
 {
     juce::StringArray parts;
     for (auto c : cues) parts.add (c < 0.0 ? "-1" : juce::String (c, 9));

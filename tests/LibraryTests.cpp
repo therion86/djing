@@ -41,6 +41,173 @@ struct LibraryTests : juce::UnitTest
     }
 
     // Eigene Funktion: Zusammen mit runTest() reichte der Stapelspeicher nicht.
+    void testTransfer (const juce::File& dir)
+    {
+        beginTest ("Playlist auf einen anderen PC: andere Pfade, nur Fehlendes kopieren, Cues und Videos kommen mit");
+        const auto pc = dir.getChildFile ("pc"), laptop = dir.getChildFile ("laptop"), stick = dir.getChildFile ("stick"), videos = dir.getChildFile ("laptopvideos");
+        writeTone (pc.getChildFile ("A/lied.ogg"), 128.0, "Eins", "Anna");
+        writeTone (pc.getChildFile ("B/lied.ogg"), 100.0, "Zwei", "Bernd");        // gleicher Dateiname, anderer Song
+        writeTone (pc.getChildFile ("Drei.ogg"), 110.0, "Drei", juce::String::fromUTF8 ("Zoë"));
+        writeTone (pc.getChildFile ("Vier.ogg"), 90.0, "Vier", "Dora");
+        const auto clip = pc.getChildFile ("clip.mp4");
+        clip.replaceWithText (juce::String::repeatedString ("kein echtes Video, nur Bytes zum Kopieren ", 5000));
+        // Auf dem Laptop: Eins umbenannt in einem anderen Ordner, Drei mit eigenem Cue, unter dem Namen von Zwei ein fremder Song
+        laptop.getChildFile ("Musik/tief").createDirectory();
+        pc.getChildFile ("A/lied.ogg").copyFileTo (laptop.getChildFile ("Musik/tief/anders benannt.ogg"));
+        pc.getChildFile ("Drei.ogg").copyFileTo (laptop.getChildFile ("Musik/Drei.ogg"));
+        writeTone (laptop.getChildFile ("Musik/lied.ogg"), 77.0, "Fremd", "Fremd");
+        const auto foreign = laptop.getChildFile ("Musik/lied.ogg").getSize();
+
+        using R = MusicLibrary::TransferReport;
+        using Kind = MusicLibrary::ExportKind;
+        const auto exported = [&] (MusicLibrary& lib, std::int64_t list, const juce::File& target, Kind kind)
+        {
+            std::optional<R> r;
+            lib.exportPlaylist (list, target, kind, [] (auto&) { return juce::File(); }, [&r] (const R& x) { r = x; });
+            expect (waitFor ([&] { return r.has_value(); }), "Export: Zeitlimit");
+            return r.value_or (R {});
+        };
+        juce::File file;
+        std::vector<std::int64_t> ids;
+        {
+            MusicLibrary lib (dir.getChildFile ("pc.db"));
+            for (auto* path : { "Vier.ogg", "A/lied.ogg", "B/lied.ogg", "Drei.ogg" }) ids.push_back (lib.importNow (pc.getChildFile (path)));
+            expect (ids[0] != 0 && ids[1] != 0 && ids[2] != 0 && ids[3] != 0);
+            for (size_t i = 0; i < ids.size(); ++i)
+            {
+                Track t (lib.find (ids[i])->file(), 44100.0, 44100 * 15);
+                t.libraryId = ids[i];
+                t.meta.bpm = 100.0 + (double) i;
+                t.meta.firstBeat = 0.123456;
+                t.meta.key = 5;
+                t.meta.cue = 1.25;
+                t.meta.hotCues[3] = 7.5 + (double) i;
+                lib.save (t);
+            }
+            lib.setNotes (ids[2], juce::String::fromUTF8 ("Zeile 1\nZeile \"2\" ü"), "warm");
+            SongVideo v { clip, 2.5, 1.0, 9.0, false };
+            v.speed = 1.01;
+            v.cuts = { { 3.0, 4.0 } };
+            v.fit = SongVideo::Fit::manual;
+            lib.setVideos (ids[2], std::vector { v });
+            const auto list = lib.createPlaylist (juce::String::fromUTF8 ("Gig: Größe/1"));
+            lib.addToPlaylist (list, ids);
+            auto r = exported (lib, list, stick, Kind::withVideos);
+            file = r.file;
+            expect (r.error.isEmpty() && r.problems.isEmpty() && r.songs == 4 && r.copied == 5, r.error + r.problems.joinIntoString (", "));
+            expect (file.getParentDirectory().getParentDirectory() == stick && file.existsAsFile());
+            const auto folder = file.getParentDirectory();
+            expectEquals (folder.findChildFiles (juce::File::findFiles, false, "*.ogg").size(), 4);
+            expect (MusicLibrary::findPlaylistFiles (folder) == juce::Array<juce::File> { file } && MusicLibrary::findPlaylistFiles (stick) == juce::Array<juce::File> { file } && MusicLibrary::findPlaylistFiles (pc).isEmpty());
+            expectEquals (exported (lib, list, stick, Kind::withVideos).copied, 0, "zweiter Export kopiert erneut");
+            expectEquals (exported (lib, list, folder, Kind::songs).copied, 0, "Ordner selbst gewaehlt");
+            expectEquals (stick.findChildFiles (juce::File::findDirectories, true).size(), 2, "Ordner im Ordner");
+            expect (exported (lib, list, stick, Kind::withVideos).error.isEmpty());
+            const auto only = exported (lib, list, dir.getChildFile ("nur.m3u8"), Kind::list);
+            expect (only.error.isEmpty() && only.copied == 0 && only.file.getSize() > 0);
+        }
+        pc.deleteRecursively();                 // der andere PC kennt diese Pfade nicht
+        {
+            MusicLibrary lib (dir.getChildFile ("laptop.db"));
+            const auto one = lib.importNow (laptop.getChildFile ("Musik/tief/anders benannt.ogg")), three = lib.importNow (laptop.getChildFile ("Musik/Drei.ogg"));
+            Track own (lib.find (three)->file(), 44100.0, 44100 * 15);
+            own.libraryId = three;
+            own.meta.bpm = 55.0;
+            own.meta.hotCues[0] = 1.0;
+            lib.save (own);
+            const auto plan = [&] (const juce::File& f, juce::String& error)
+            {
+                std::shared_ptr<MusicLibrary::ImportPlan> p;
+                bool ready = false;
+                lib.planImport (f, [&] (auto x, juce::String e) { p = x; error = e; ready = true; });
+                expect (waitFor ([&] { return ready; }), "Plan: Zeitlimit");
+                return p;
+            };
+            const auto run = [&] (auto p, bool replace)
+            {
+                std::optional<R> r;
+                lib.runImport (p, laptop.getChildFile ("Musik"), videos, replace, [&r] (const R& x) { r = x; });
+                expect (waitFor ([&] { return r.has_value(); }), "Import: Zeitlimit");
+                return r.value_or (R {});
+            };
+            juce::String error;
+            auto p = plan (dir.getChildFile ("nur.m3u8"), error);
+            expect (p != nullptr && p->count().toCopy == 0 && p->count().missing + p->count().open == 2 && p->list.name == juce::String::fromUTF8 ("Gig: Größe/1"), "nur die Liste: " + error);
+            p = plan (file, error);
+            expect (p != nullptr && p->count().toCopy + p->count().open == 2 && p->count().missing == 0 && p->videos == 1 && p->existing == 0, error);
+            if (p == nullptr) return;
+            const auto r = run (p, true);
+            expect (r.error.isEmpty() && r.problems.isEmpty() && r.songs == 4 && r.copied == 2 && r.playlist != 0, r.error + r.problems.joinIntoString (", "));
+            const auto got = lib.query (MusicLibrary::View::playlist, r.playlist, {}, (MusicLibrary::Column) 0, true);
+            expect (got.size() == 4 && got[1] == one && got[3] == three, "Reihenfolge oder Zuordnung");
+            if (got.size() != 4) return;
+            expect (lib.find (got[0])->path == laptop.getChildFile ("Musik/Vier.ogg").getFullPathName(), "nicht in den festen Musikordner kopiert");
+            expect (lib.find (got[2])->file().getFileName() == "lied (2).ogg" && laptop.getChildFile ("Musik/lied.ogg").getSize() == foreign, "fremde Datei ueberschrieben");
+            for (size_t i : { 0, 1, 2 })
+            {
+                auto* t = lib.find (got[i]);
+                expect (t->stored.hotCues[3] == 7.5 + (double) i && t->stored.cue == 1.25 && t->stored.bpm == 100.0 + (double) i && t->stored.key == 5, "Cues und Grid");
+                expectWithinAbsoluteError (t->stored.firstBeat, 0.123456, 1.0e-9);
+            }
+            expect (lib.find (three)->stored.hotCues[0] == 1.0 && lib.find (three)->stored.hotCues[3] < 0.0 && lib.find (three)->stored.bpm == 55.0, "eigene Cues ueberschrieben");
+            expect (lib.find (got[2])->comment == juce::String::fromUTF8 ("Zeile 1\nZeile \"2\" ü") && lib.find (got[2])->tags == "warm");
+            const auto v = lib.getVideos (got[2]);
+            expect (v.has_value() && v->size() == 1 && v->front().file == videos.getChildFile ("clip.mp4") && v->front().file.existsAsFile() && v->front().offset == 2.5
+                    && v->front().speed == 1.01 && v->front().cuts.size() == 1 && ! v->front().loop && v->front().fit == SongVideo::Fit::manual, "Video");
+            expectEquals (laptop.findChildFiles (juce::File::findFiles, true).size(), laptop.findChildFiles (juce::File::findFiles, true, "*.ogg").size(), "Reste vom Kopieren");
+            expectEquals (laptop.findChildFiles (juce::File::findDirectories, true).size(), 2, "neuer Ordner entstanden");
+
+            // Noch einmal: nichts kopieren, Playlist ersetzen oder daneben anlegen
+            p = plan (file, error);
+            expect (p != nullptr && p->count().here == 4 && p->existing == r.playlist);
+            if (p == nullptr) return;
+            const auto again = run (p, true);
+            expect (again.copied == 0 && again.playlist == r.playlist && lib.getPlaylists().size() == 1 && lib.size() == 4);
+            expect (run (p, false).playlist != r.playlist && lib.getPlaylists().size() == 2);
+
+            // Andere Tags in der Datei: Der Fingerabdruck passt nicht mehr, Interpret, Titel und Laenge schon.
+            const auto text = file.loadFileAsString();
+            const auto changed = file.getSiblingFile ("geaendert.m3u8");
+            changed.replaceWithText (text.replace ("\"print\":\"", "\"print\":\"x"));
+            p = plan (changed, error);
+            expect (p != nullptr && p->count().here == 4, "Wiedererkennen am Namen");
+            // Weder Inhalt noch Tags passen: Dateiname, dann Ordner darüber, sonst fragen
+            {
+                const auto entry = [] (const char* fileName, const char* folder, double seconds)
+                {
+                    PlaylistFile::Entry e;
+                    e.stored.title = "unbekannt";
+                    e.fileName = fileName;
+                    e.folder = folder;
+                    e.duration = seconds;
+                    return e;
+                };
+                writeTone (laptop.getChildFile ("Musik/tief/vier.ogg"), 90.0, "Andere Tags", "Dora");
+                const auto deep = lib.importNow (laptop.getChildFile ("Musik/tief/vier.ogg"));
+                PlaylistFile l;
+                l.name = "Namen";
+                l.entries = { entry ("DREI.ogg", "egal", 15.0), entry ("Vier.ogg", "Tief", 15.0), entry ("Vier.ogg", "egal", 15.0), entry ("Drei.ogg", "Musik", 200.0), entry ("fehlt.ogg", "Musik", 15.0) };
+                expect (l.write (changed));
+                p = plan (changed, error);
+                expect (p != nullptr && p->songs.size() == 5);
+                if (p == nullptr || p->songs.size() != 5) return;
+                expect (p->songs[0].id == three, "Dateiname");
+                expect (p->songs[1].id == deep, "Ordner darueber");
+                expect (p->songs[2].id == 0 && p->songs[2].choices.size() == 2, "mehrdeutig, muss fragen");
+                expect (p->songs[3].id == 0 && p->songs[3].choices == std::vector { three }, "andere Laenge, muss fragen");
+                expect (p->count().here == 2 && p->count().open == 2 && p->count().missing == 1);
+            }
+            // Pfade aus dem Ordner heraus und fremde Dateien
+            for (auto* bad : { "..\\geheim.ogg", "C:\\Windows\\win.ini", "\\\\server\\x.ogg", "..\\Djing\\..\\..\\pc.db", "" })
+                expect (PlaylistFile::resolve (file, bad) == juce::File(), bad);
+            changed.replaceWithText ("#EXTM3U\r\nlied.mp3\r\n");
+            expect (plan (changed, error) == nullptr && error.isNotEmpty());
+            changed.replaceWithText ("#EXTM3U\r\n#DJING:{\"version\":1,\"name\":\"x\"}\r\n#DJING-TRACK:{\"hotCues\":3,\"key\":\"a\",\"videos\":[{\"cuts\":[1]}]}\r\n#DJING-TRACK:{kaputt\r\n");
+            p = plan (changed, error);
+            expect (p != nullptr && p->count().missing == 1, "beschaedigte Zeilen");
+        }
+    }
+
     void testTags (const juce::File& dir)
     {
         beginTest ("Tags in Dateien schreiben: Fremdes bleibt, Ton bleibt, Bibliothek und Deck ziehen nach");
@@ -393,6 +560,7 @@ struct LibraryTests : juce::UnitTest
         }
 
         testTags (dir);
+        testTransfer (dir.getChildFile ("mitnehmen"));
 
         beginTest ("Beschaedigte Datenbank: Sicherung wird benutzt");
         {

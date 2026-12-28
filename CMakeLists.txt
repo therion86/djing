@@ -51,6 +51,8 @@ set(DJING_CORE_SOURCES
     src/library/TagWriter.cpp
     src/library/FolderScanner.cpp
     src/library/MusicLibrary.cpp
+    src/library/PlaylistFile.cpp
+    src/library/PlaylistTransfer.cpp
     src/video/ClipPlayer.cpp
     src/video/VideoCompositor.cpp
     src/video/ProjectionMapping.cpp

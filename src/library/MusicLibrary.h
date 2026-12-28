@@ -6,6 +6,7 @@
 #include "DatabaseManager.h"
 #include "FolderScanner.h"
 #include "MetadataReader.h"
+#include "PlaylistFile.h"
 #include "TagWriter.h"
 #include "audio/StoredTrack.h"
 #include "video/VideoSync.h"
@@ -106,6 +107,32 @@ public:
     /** Verschiebt Tracks innerhalb der Playlist vor die Stelle index (gezählt vor dem Verschieben). */
     void moveInPlaylist (std::int64_t playlist, const std::vector<std::int64_t>&, int index);
 
+    // --- Playlists auf einen anderen PC mitnehmen ---
+    /** list: nur die Liste in die Datei target. Sonst kopiert es die Songs in einen Ordner mit dem Namen der Playlist unter target (USB-Stick). */
+    enum class ExportKind { list, songs, withVideos };
+    /** Findet das Video, das Djing selbst zu einem Song zeigt. Läuft im Hintergrund. */
+    using VideoFinder = std::function<juce::File (const LibraryTrack&)>;
+    struct TransferReport { juce::String name; juce::File file; int songs = 0, copied = 0; juce::StringArray problems; juce::String error; std::int64_t playlist = 0; };
+    void exportPlaylist (std::int64_t playlist, const juce::File& target, ExportKind, VideoFinder, std::function<void (const TransferReport&)> done);
+    /** Was beim Import geschähe. Kopiert wird nur, was die Bibliothek nicht am Inhalt oder an Interpret, Titel und Länge wiedererkennt. */
+    struct ImportPlan
+    {
+        /** id: schon da, file: vom Stick zu kopieren. choices: gleicher Dateiname, aber nicht eindeutig; dann entscheidet die Person am Pult. */
+        struct Song { std::int64_t id = 0; juce::File file; bool sameSound = false; std::vector<std::int64_t> choices; };
+        juce::File source;
+        PlaylistFile list;
+        std::vector<Song> songs;                    // wie list.entries
+        int videos = 0;
+        std::int64_t existing = 0;                  // Playlist mit demselben Namen
+        struct Count { int here = 0, toCopy = 0, missing = 0, open = 0; std::int64_t bytes = 0; };      // open: noch zu wählen, zählt nur dort
+        Count count() const;
+    };
+    /** Playlist-Dateien von Djing in einem exportierten Ordner, sonst in den Ordnern direkt darunter (Stick gewählt statt Ordner). */
+    static juce::Array<juce::File> findPlaylistFiles (const juce::File& folder);
+    void planImport (const juce::File&, std::function<void (std::shared_ptr<ImportPlan>, juce::String error)> done);
+    void runImport (std::shared_ptr<ImportPlan>, const juce::File& musicFolder, const juce::File& videoFolder, bool replace, std::function<void (const TransferReport&)> done);
+    bool isExporting() const { return exportRunning.load(); }
+
     /** Abende mit gespielten Tracks, der neueste zuerst. Ältere als historyDays löscht der nächste Start. */
     const std::vector<Session>& getSessions() const { return sessions; }
     /** Wann der Track in diesem Lauf gespielt wurde, 0 = noch nicht. */
@@ -169,6 +196,9 @@ private:
     void loadFolders();
     void loadSessions();
     static juce::String fingerprint (const juce::File&);
+    static juce::String cuesToText (const std::array<double, 8>&);
+    void beginTransfer (int steps, bool exporting);
+    void applyEntry (std::int64_t id, const PlaylistFile::Entry&, bool sameSound, bool fresh);
 
     const juce::File databaseFile;
     DatabaseManager database;
@@ -186,7 +216,7 @@ private:
     CheckResult lastCheck;
     std::unordered_set<std::int64_t> queued;            // offene Analysen (Message-Thread)
     std::atomic<int> pendingAnalyses { 0 }, openChecks { 0 }, openImports { 0 }, importDone { 0 }, importTotal { 0 };
-    std::atomic<bool> reading { false }, stopAll { false };
+    std::atomic<bool> reading { false }, exportRunning { false }, stopAll { false };
     std::shared_ptr<bool> alive = std::make_shared<bool> (true);
     Worker files, covers;
     std::vector<std::unique_ptr<Worker>> analysis;      // mehrere, damit große Sammlungen nicht tagelang rechnen

@@ -7,6 +7,7 @@
 
 namespace dj
 {
+struct LibraryTrack;
 /**
     Verbindet Oberfläche, Bibliothek und Video-Engine: Clip-Matrix, Songvideos, Ausgabe und Einstellungen.
     Alle Methoden auf dem Message-Thread; Dateisuche und Vorschaubilder laufen im Hintergrund.
@@ -50,6 +51,8 @@ public:
     void readPeaks (const juce::File& song, const juce::File& video, std::function<void (Peaks song, Peaks video)> done);
     /** Sucht ein passendes Video: gleicher Name im selben Ordner, der Song selbst, dann der Videoordner. */
     static juce::File findVideoFor (const juce::File& song, const juce::String& artist, const juce::String& title, const std::map<juce::String, juce::File>& index);
+    /** Dieselbe Suche für einen Hintergrundauftrag, mit dem jetzigen Stand des Videoordners. */
+    std::function<juce::File (const LibraryTrack&)> getFinder() const;
     static std::map<juce::String, juce::File> indexFolder (const juce::File&, const std::atomic<bool>& stop);
     static juce::String normalised (const juce::String& name);
 

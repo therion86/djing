@@ -101,7 +101,11 @@ struct LibraryPanel::Sidebar : juce::ListBox, juce::ListBoxModel, juce::DragAndD
         if (e.mods.isPopupMenu() && r.view == View::playlist)
         {
             juce::PopupMenu m;
+            m.addItem ("Exportieren (USB) ...", [this, r] { owner.exportPlaylist (r.playlist, r.text, MusicLibrary::ExportKind::songs); });
+            m.addItem ("Exportieren mit Videos (USB) ...", [this, r] { owner.exportPlaylist (r.playlist, r.text, MusicLibrary::ExportKind::withVideos); });
+            m.addItem ("Playlist exportieren (ohne Songs) ...", [this, r] { owner.exportPlaylist (r.playlist, r.text, MusicLibrary::ExportKind::list); });
             m.addItem ("Als Textdatei speichern ...", [this, r] { owner.exportText (r.view, r.playlist, r.text); });
+            m.addSeparator();
             m.addItem ("Umbenennen ...", [this, r] { owner.askName ("Playlist umbenennen", r.text, [this, r] (juce::String n) { owner.library.renamePlaylist (r.playlist, n); }); });
             m.addItem (T8 ("Playlist löschen"), [this, r]
             {
@@ -299,7 +303,7 @@ void LibraryPanel::refresh()
     if (library.isImporting())
     {
         const auto [done, total] = library.getImportProgress();
-        text << T8 (" · Einlesen") << (total > 0 ? " " + juce::String (done) + " / " + juce::String (total) : juce::String (" ..."));
+        text << (library.isExporting() ? T8 (" · Export") : T8 (" · Einlesen")) << (total > 0 ? " " + juce::String (done) + " / " + juce::String (total) : juce::String (" ..."));
     }
     else if (library.isChecking())                text << T8 (" · Ordner werden geprüft");
     if (const int n = library.openAnalyses())     text << T8 (" · Analyse: noch ") << n;
@@ -734,6 +738,10 @@ void LibraryPanel::filesDropped (const juce::StringArray& paths, int x, int y)
     fileDragMove (paths, x, y);
     const int row = std::exchange (dropRow, -1);
     table.repaint();
+    if (files.size() == 1 && files[0].hasFileExtension ("m3u8"))
+        return importPlaylist (files[0]);
+    if (files.size() == 1 && files[0].isDirectory() && ! MusicLibrary::findPlaylistFiles (files[0]).isEmpty())
+        return importPlaylistFolder (files[0]);
     auto* target = row >= 0 ? library.find (rows[(size_t) row]) : nullptr;
     if (target == nullptr)
         return library.import (files);
@@ -834,15 +842,219 @@ void LibraryPanel::showImportMenu()
         chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::canSelectMultipleItems,
                               [this] (const juce::FileChooser& c) { if (! c.getResults().isEmpty()) library.import (c.getResults()); });
     });
+    m.addItem ("Ordner vom USB-Stick als Playlist importieren ...", [this] { chooseFolder (T8 ("Exportierten Ordner auf dem Stick wählen"), [this] (juce::File f) { importPlaylistFolder (f); }, transferFolder()); });
+    m.addItem ("Playlist importieren ...", [this]
+    {
+        chooser = std::make_unique<juce::FileChooser> ("Playlist von Djing importieren", transferFolder(), "*.m3u8");
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this] (const juce::FileChooser& c) { if (c.getResult().existsAsFile()) importPlaylist (c.getResult()); });
+    });
     m.addSeparator();
     m.addItem ("Fehlende Dateien in Ordner suchen ...", ! library.query (View::missing, 0, {}, (Column) 0, true).empty(), false,
                [this] { chooseFolder ("Ordner nach verschobenen Dateien durchsuchen", [this] (juce::File f) { library.searchMissingIn (f); }); });
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (importButton));
 }
 
-void LibraryPanel::chooseFolder (const juce::String& title, std::function<void (juce::File)> done)
+//==============================================================================
+juce::File LibraryPanel::transferFolder() const
 {
-    chooser = std::make_unique<juce::FileChooser> (title, juce::File::getSpecialLocation (juce::File::userMusicDirectory));
+    if (const juce::File last (settings.get ("library.transferFolder", {}).toString()); last.isDirectory())
+        return last;
+    juce::Array<juce::File> roots;
+    juce::File::findFileSystemRoots (roots);
+    for (auto& r : roots)
+        if (r.isOnRemovableDrive() && r.isDirectory())
+            return r;
+    return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory);
+}
+
+juce::File LibraryPanel::importFolder() const
+{
+    if (const juce::File chosen (settings.get ("library.importFolder", {}).toString()); chosen.isDirectory())
+        return chosen;
+    for (auto& f : library.getFolders())
+        if (f.available && juce::File (f.path).isDirectory()) return juce::File (f.path);
+    return juce::File::getSpecialLocation (juce::File::userMusicDirectory);
+}
+
+juce::File LibraryPanel::importVideoFolder() const
+{
+    // Nicht in den Musikordner: Dort hielte der Abgleich eine mp4 für einen Song.
+    const auto f = audio.video.getVideoFolder();
+    return f.isDirectory() ? f : juce::File::getSpecialLocation (juce::File::userMoviesDirectory).getChildFile ("Djing");
+}
+
+void LibraryPanel::exportPlaylist (std::int64_t id, const juce::String& name, MusicLibrary::ExportKind kind)
+{
+    const auto start = [safe = SafePointer<LibraryPanel> (this), id, kind] (juce::File target)
+    {
+        if (safe == nullptr) return;
+        safe->settings.set ("library.transferFolder", (kind == MusicLibrary::ExportKind::list ? target.getParentDirectory() : target).getFullPathName());
+        safe->library.exportPlaylist (id, target, kind, safe->audio.video.getFinder(), [safe, kind] (const MusicLibrary::TransferReport& r)
+        {
+            if (safe == nullptr) return;
+            const bool list = kind == MusicLibrary::ExportKind::list;
+            safe->showReport (r.error.isEmpty() ? "Playlist exportiert" : "Export abgebrochen", r.name + ": " + juce::String (r.songs) + (r.songs == 1 ? " Song" : " Songs")
+                                  + (list ? juce::String() : ", " + juce::String (r.copied) + (r.copied == 1 ? " Datei kopiert" : " Dateien kopiert")) + " · " + r.file.getFullPathName(), r);
+        });
+    };
+    if (kind != MusicLibrary::ExportKind::list)
+        return chooseFolder (T8 ("USB-Stick oder Ordner wählen"), start, transferFolder());
+    chooser = std::make_unique<juce::FileChooser> ("Playlist exportieren", transferFolder().getChildFile (juce::File::createLegalFileName (name) + ".m3u8"), "*.m3u8");
+    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
+                          [start] (const juce::FileChooser& c) { if (c.getResult() != juce::File()) start (c.getResult().withFileExtension ("m3u8")); });
+}
+
+void LibraryPanel::importPlaylistFolder (const juce::File& folder)
+{
+    const auto found = MusicLibrary::findPlaylistFiles (folder);
+    if (found.size() == 1) return importPlaylist (found[0]);
+    if (found.isEmpty())
+    {
+        if (library.onMessage) library.onMessage (T8 ("In diesem Ordner liegt keine von Djing exportierte Playlist: ") + folder.getFullPathName());
+        return;
+    }
+    juce::PopupMenu m;
+    m.addSectionHeader ("Welche Playlist?");
+    for (auto& f : found) m.addItem (f.getFileNameWithoutExtension(), [this, f] { importPlaylist (f); });
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (importButton));
+}
+
+void LibraryPanel::importPlaylist (const juce::File& file)
+{
+    settings.set ("library.transferFolder", file.getParentDirectory().getFullPathName());
+    library.planImport (file, [safe = SafePointer<LibraryPanel> (this)] (std::shared_ptr<MusicLibrary::ImportPlan> plan, juce::String error)
+    {
+        if (safe == nullptr) return;
+        if (plan != nullptr) safe->confirmImport (plan);
+        else if (safe->library.onMessage) safe->library.onMessage (error);
+    });
+}
+
+/** Songs, deren Dateiname hier mehrfach oder mit anderer Länge vorkommt: je Zeile eine Auswahl. */
+struct ImportChoices : juce::Component
+{
+    ImportChoices (const MusicLibrary::ImportPlan& plan, const MusicLibrary& library)
+    {
+        for (size_t i = 0; i < plan.songs.size(); ++i)
+        {
+            const auto& song = plan.songs[i];
+            if (song.id != 0 || song.choices.empty()) continue;
+            const auto& e = plan.list.entries[i];
+            auto row = std::make_unique<Row>();
+            row->index = i;
+            row->name.setText ((e.stored.artist.isNotEmpty() ? e.stored.artist + " - " : juce::String()) + e.stored.title + "  (" + length (e.duration) + ")  " + e.fileName, juce::dontSendNotification);
+            row->name.setFont (uiFont (13.0f));
+            row->name.setMinimumHorizontalScale (1.0f);
+            row->box.addItem (song.file != juce::File() ? "Keiner davon: vom Stick kopieren" : "Keiner davon: weglassen", 1);
+            for (size_t n = 0; n < song.choices.size(); ++n)
+                if (auto* t = library.find (song.choices[n]))
+                    row->box.addItem (length (t->duration) + T8 ("  ·  ") + t->file().getParentDirectory().getFileName() + "\\" + t->file().getFileName() + T8 ("  ·  ")
+                                          + (t->stored.artist.isNotEmpty() ? t->stored.artist + " - " : juce::String()) + t->stored.title, (int) n + 2);
+            row->box.setSelectedId (1, juce::dontSendNotification);
+            list.addAndMakeVisible (row->name);
+            list.addAndMakeVisible (row->box);
+            rows.push_back (std::move (row));
+        }
+        view.setViewedComponent (&list, false);
+        view.setScrollBarsShown (true, false);
+        addAndMakeVisible (view);
+        setName ({});
+        setSize (560, juce::jmin (6, (int) rows.size()) * 52);
+    }
+    void resized() override
+    {
+        view.setBounds (getLocalBounds());
+        list.setSize (view.getMaximumVisibleWidth(), (int) rows.size() * 52);
+        for (size_t i = 0; i < rows.size(); ++i)
+        {
+            auto r = juce::Rectangle<int> (0, (int) i * 52, list.getWidth(), 50);
+            rows[i]->name.setBounds (r.removeFromTop (22));
+            rows[i]->box.setBounds (r.removeFromTop (24));
+        }
+    }
+    void applyTo (MusicLibrary::ImportPlan& plan) const
+    {
+        for (auto& r : rows)
+        {
+            auto& song = plan.songs[r->index];
+            if (const int n = r->box.getSelectedId() - 2; n >= 0 && n < (int) song.choices.size()) song.id = song.choices[(size_t) n];
+            song.choices.clear();
+        }
+    }
+    static juce::String length (double seconds) { const int s = juce::roundToInt (seconds); return juce::String (s / 60) + ":" + juce::String (s % 60).paddedLeft ('0', 2); }
+
+    struct Row { size_t index = 0; juce::Label name; juce::ComboBox box; };
+    std::vector<std::unique_ptr<Row>> rows;
+    juce::Component list;
+    juce::Viewport view;
+};
+
+void LibraryPanel::confirmImport (std::shared_ptr<MusicLibrary::ImportPlan> plan)
+{
+    const auto count = plan->count();
+    juce::String text;
+    text << count.here << " von " << (int) plan->songs.size() << (plan->songs.size() == 1 ? " Song ist" : " Songs sind") << " schon in der Bibliothek.";
+    if (count.toCopy > 0)  text << "\n" << count.toCopy << " neu (" << juce::File::descriptionOfSizeInBytes (count.bytes) << "), Kopie nach:\n" << importFolder().getFullPathName();
+    if (plan->videos > 0)  text << "\nVideos: " << plan->videos << ", Kopie nach:\n" << importVideoFolder().getFullPathName();
+    if (count.missing > 0) text << "\n" << count.missing << T8 (" fehlen hier und liegen nicht bei der Playlist.");
+
+    if (count.open > 0)    text << "\n" << count.open << (count.open == 1 ? " ist" : " sind") << T8 (" nicht eindeutig. Bitte unten auswählen.");
+
+    auto* w = new juce::AlertWindow ("Playlist \"" + plan->list.name + "\" importieren", text, juce::MessageBoxIconType::NoIcon, this);
+    if (plan->existing != 0)
+        w->addComboBox ("mode", { "Vorhandene Playlist ersetzen", "Als weitere Playlist anlegen" }, T8 ("Es gibt schon eine mit diesem Namen:"));
+    auto choices = std::make_shared<std::unique_ptr<ImportChoices>>();
+    if (count.open > 0)
+    {
+        *choices = std::make_unique<ImportChoices> (*plan, library);
+        w->addCustomComponent (choices->get());
+    }
+    w->addButton ("Importieren", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    if (count.toCopy + count.open > 0) w->addButton (T8 ("Ordner ändern ..."), 2);
+    w->addButton ("Abbrechen", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([w, plan, choices, safe = SafePointer<LibraryPanel> (this)] (int choice)
+    {
+        if (*choices != nullptr) w->removeCustomComponent (0);
+        if (safe == nullptr || choice == 0) return;
+        if (choice == 2)
+            return safe->chooseFolder (T8 ("Musikordner für neue Songs wählen"), [safe, plan] (juce::File f)
+            {
+                if (safe == nullptr) return;
+                safe->settings.set ("library.importFolder", f.getFullPathName());
+                safe->confirmImport (plan);
+            }, safe->importFolder());
+        if (*choices != nullptr) (*choices)->applyTo (*plan);
+        auto* mode = w->getComboBoxComponent ("mode");
+        safe->library.runImport (plan, safe->importFolder(), safe->importVideoFolder(), mode != nullptr && mode->getSelectedItemIndex() == 0, [safe] (const MusicLibrary::TransferReport& r)
+        {
+            if (safe == nullptr) return;
+            if (r.playlist != 0) safe->show (View::playlist, r.playlist);
+            safe->refresh();
+            safe->showReport (r.error.isEmpty() ? "Playlist importiert" : "Import abgebrochen", r.name + ": " + juce::String (r.songs) + (r.songs == 1 ? " Song, " : " Songs, ") + juce::String (r.copied) + " neu kopiert", r);
+        });
+    }), true);
+}
+
+void LibraryPanel::showReport (const juce::String& title, const juce::String& text, const MusicLibrary::TransferReport& r)
+{
+    if (r.error.isEmpty() && r.problems.isEmpty())
+    {
+        if (library.onMessage) library.onMessage (title + ": " + text);
+        return;
+    }
+    auto lines = r.problems;
+    lines.removeString (r.error);
+    const int more = lines.size() - 15;
+    if (more > 0) { lines.removeRange (15, more); lines.add ("... und " + juce::String (more) + " weitere"); }
+    if (r.error.isNotEmpty()) lines.insert (0, r.error);
+    for (auto& p : r.problems) juce::Logger::writeToLog (title + ": " + p);
+    juce::AlertWindow::showAsync (juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::WarningIcon).withTitle (title).withMessage (text + "\n\n" + lines.joinIntoString ("\n"))
+                                      .withButton ("OK", 1).withAssociatedComponent (this), nullptr);
+}
+
+void LibraryPanel::chooseFolder (const juce::String& title, std::function<void (juce::File)> done, juce::File start)
+{
+    chooser = std::make_unique<juce::FileChooser> (title, start != juce::File() ? start : juce::File::getSpecialLocation (juce::File::userMusicDirectory));
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
                           [done = std::move (done)] (const juce::FileChooser& c) { if (c.getResult().isDirectory()) done (c.getResult()); });
 }

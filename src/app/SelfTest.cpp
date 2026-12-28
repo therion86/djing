@@ -348,6 +348,52 @@ static void checkInteraction (AppContext& app, MainComponent& main, juce::String
                 expect (editor() == nullptr && song->artist == "Neuer Interpret" && Metadata::read (song->file).artist == "Neuer Interpret", "Aenderung in der Zelle kommt nicht in der Datei an");
             }
         }
+        // Playlist mitnehmen: exportieren, Datei auf die Bibliothek ziehen, Dialog bestätigen
+        {
+            const auto stick = app.settings.getFile().getSiblingFile ("stick");
+            std::optional<MusicLibrary::TransferReport> report;
+            app.library.exportPlaylist (list, stick, MusicLibrary::ExportKind::withVideos, app.video.getFinder(), [&] (const auto& x) { report = x; });
+            for (int i = 0; i < 200 && ! report.has_value(); ++i) pumpMessages (50);
+            expect (report.has_value() && report->error.isEmpty() && report->problems.isEmpty() && report->songs == (int) played.size() && report->file.existsAsFile(), "Playlist exportieren");
+            auto* panel = dynamic_cast<juce::FileDragAndDropTarget*> (table->getParentComponent());
+            const auto drop = [&] (const juce::File& f)
+            {
+                panel->filesDropped ({ f.getFullPathName() }, 0, 0);
+                juce::AlertWindow* w = nullptr;
+                for (int i = 0; i < 100 && w == nullptr; ++i) { pumpMessages (50); w = dynamic_cast<juce::AlertWindow*> (juce::Component::getCurrentlyModalComponent()); }
+                expect (w != nullptr, "Importdialog fehlt");
+                return w;
+            };
+            if (report.has_value() && panel != nullptr)
+            {
+                const auto unknown = report->file.getSiblingFile ("unbekannt.m3u8");
+                unknown.replaceWithText (report->file.loadFileAsString().replace ("\"print\":\"", "\"print\":\"x").replace ("\"title\":\"", "\"title\":\"Neu ").replaceFirstOccurrenceOf ("\"file\":\"", "\"file\":\"neu ").replace ("\"duration\":", "\"duration\":9"));
+                if (auto* w = drop (unknown))
+                {
+                    expect (w->getNumButtons() == 3 && w->getComboBoxComponent ("mode") != nullptr, "Dialog fuer neue Songs");
+                    expect (findChild<juce::Viewport> (*w) != nullptr, "Auswahl mehrdeutiger Songs fehlt");
+                    savePng (*w, app.settings.getFile().getSiblingFile ("ui-import.png"));
+                    checkTree (*w, "Importdialog", errors);
+                    w->exitModalState (0);
+                    pumpMessages (50);
+                }
+                unknown.deleteFile();
+                const auto order = app.library.query (MusicLibrary::View::playlist, list, {}, (MusicLibrary::Column) 0, true);
+                const auto lists = app.library.getPlaylists().size();
+                app.library.removeFromPlaylist (list, { order.front() });
+                if (auto* w = drop (report->file.getParentDirectory()))
+                {
+                    expect (w->getNumButtons() == 2, "nichts zu kopieren, trotzdem Ordnerwahl");
+                    w->exitModalState (1);
+                    const auto same = [&] { return app.library.query (MusicLibrary::View::playlist, list, {}, (MusicLibrary::Column) 0, true) == order; };
+                    for (int i = 0; i < 100 && ! same(); ++i) pumpMessages (50);
+                    expect (same() && app.library.getPlaylists().size() == lists && app.library.size() == all, "Playlist importieren");
+                    pumpMessages (100);
+                }
+            }
+        }
+        if (auto* lists = dynamic_cast<juce::ListBoxModel*> (side)) lists->listBoxItemClicked (0, mouseAt (*side, p, p));     // der Import zeigt die neue Playlist
+        app.settings.getFile().getSiblingFile ("stick").deleteRecursively();
         app.library.deletePlaylist (list);
         app.library.sendSynchronousChangeMessage();
     }

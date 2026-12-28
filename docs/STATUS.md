@@ -66,9 +66,10 @@ Grenzen:
 | Testdateien MP3 (ID3 2.2, 2.3, 2.4, nur ID3v1, ohne Tags), M4A, FLAC, WAV, AIFF, OGG, WMA | geschrieben, Ton Sample für Sample gleich |
 | Kopien von 119 echten Songs, fast nur MP3 | alle geschrieben; Cover, Kommentare und übrige Felder laut ffprobe unverändert |
 | Beschädigte Tags, schreibgeschützte Datei | abgelehnt, Datei unverändert |
+| Playlist exportieren und importieren: andere Pfade, gleiche Dateinamen, Rückfrage, Cues, Videos, zweiter Export | automatisch bestanden, mit zwei Bibliotheken auf einem PC |
 | Ändern in der Zelle und Dialog mit F2, bis in Datei und geladenes Deck; Haken und Nummer | automatisch bestanden |
 
-**Nicht geprüft:** ob Traktor seine eigenen Daten in geänderten Dateien weiter findet (die Felder bleiben erhalten), rohe AAC-Dateien (`.aac`).
+**Nicht geprüft:** Playlist-Export auf einen echten USB-Stick und Import an einem zweiten PC; ob Traktor seine eigenen Daten in geänderten Dateien weiter findet (die Felder bleiben erhalten), rohe AAC-Dateien (`.aac`).
 
 Grenzen: nur ein Song auf einmal; Djing schreibt nicht, solange der Song gerade geladen wird; WAV und AIFF über 1,5 GB lehnt es ab.
 
