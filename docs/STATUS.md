@@ -230,7 +230,8 @@ Delay, Echo, Reverb, Flanger, Phaser, Filter, Beat Repeat, Gater in zwei Einheit
 Sortierung, Playlists, Favoriten, Historie, Kommentaren, Tags und Erkennung verschobener oder fehlender Dateien.
 
 Grenzen:
-- Ein Track hat genau ein festes Tempo. Live eingespielte Musik mit schwankendem Tempo braucht Handarbeit und bleibt nicht dauerhaft im Grid.
+- Ein Track hat genau ein festes Tempo. Live eingespielte Musik mit schwankendem Tempo bekommt das mittlere Tempo; das Grid passt am Anfang und läuft danach auseinander, SYNC hält dort nur das Tempo ungefähr.
+- Halbes, doppeltes oder punktiert gezähltes Tempo kommt vor. Korrektur über GRID (/2, x2, TAP). Musik ohne durchgehenden Takt (Filmmusik, Balladen) bleibt ohne BPM.
 - BPM-Erkennung ist mit 14 synthetischen Beats (85 bis 174 BPM) und zwei echten Tracks geprüft, nicht mit einer großen Sammlung. Die Tonart ist eine Schätzung.
 
 ## Phase 4 im Detail

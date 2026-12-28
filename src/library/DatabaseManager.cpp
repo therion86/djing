@@ -164,6 +164,14 @@ void DatabaseManager::migrate()
         }
         execute ("PRAGMA user_version = 6");
     }
+    if (version < 7)
+    {
+        // Die Analyse erkennt jetzt auch von Hand gespielte Tempi: Songs ohne Tempo kommen noch einmal dran, alles andere bleibt.
+        Transaction t (*this);
+        execute (R"(
+            UPDATE tracks SET analyzed = 0 WHERE bpm <= 0;
+            PRAGMA user_version = 7;)");
+    }
 }
 
 void DatabaseManager::fail (const char* what) const

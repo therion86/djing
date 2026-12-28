@@ -9,6 +9,7 @@ Jede Version braucht hier einen Abschnitt. Sein Text erscheint im Release auf Gi
 - Historie und Playlists als Textdatei speichern, eine Zeile je Song: Interpret - Titel
 - Playlist exportieren (ohne Songs) und auf einem anderen PC importieren: Djing sucht die Songs in der dortigen Bibliothek, auch wenn sie woanders liegen, und fragt nach, wenn etwas nicht eindeutig ist
 - Playlist exportieren (USB): kopiert die Songs in einen Ordner mit dem Namen der Playlist, auf Wunsch mit Videos. Der Ordner lässt sich am anderen PC als Playlist importieren
+- BPM auch für live eingespielte Songs mit leicht schwankendem Tempo, die bisher ohne BPM blieben. Djing analysiert Songs ohne BPM nach dem Update einmal neu
 - Playlists: Reihenfolge per Ziehen ändern, einen Abend als Playlist übernehmen
 - Titel, Interpret, Album und Genre direkt in der Liste ändern (Doppelklick, Rechtsklick oder F2), gespeichert in der Musikdatei: MP3, M4A, FLAC, WAV, AIFF, OGG, WMA
 - Bibliothek: Haken **✓** für heute schon gespielte Songs, Spalte **#** mit der Stelle in Playlist und Historie

@@ -1,4 +1,5 @@
 #include "TrackAnalyzer.h"
+#include <numeric>
 
 namespace dj
 {
@@ -123,6 +124,75 @@ TrackAnalyzer::Result TrackAnalyzer::finish()
     return r;
 }
 
+/** Tempo für Aufnahmen, die nicht nach Metronom gespielt sind. Abschnitte von 20 s werden einzeln gemessen;
+    es gilt nur, wenn mindestens drei Viertel davon unabhängig dasselbe Tempo wie das ganze Stück ergeben. */
+double TrackAnalyzer::driftingTempo (const std::vector<double>& pulse, double fps, double bpm, int& from, double& tempoThere)
+{
+    const int n = (int) pulse.size(), length = (int) (20.0 * fps);
+    std::vector<double> tempi;
+    int sections = 0;
+    from = -1;
+    for (int start = 0; start + length <= n; start += length)
+    {
+        const auto acf = [&] (int lag)
+        {
+            double s = 0.0;
+            for (int i = start + lag; i < start + length; ++i) s += pulse[(size_t) i] * pulse[(size_t) (i - lag)];
+            return s / (length - lag);
+        };
+        std::vector<double> known ((size_t) (fps * 60.0 / 65.0 * 4.0) + 3, -1.0);
+        const auto at = [&] (double lag)
+        {
+            const auto i = (size_t) lag;
+            for (auto k : { i, i + 1 }) if (known[k] < 0.0) known[k] = acf ((int) k);
+            return known[i] + (lag - (double) i) * (known[i + 1] - known[i]);
+        };
+        const auto search = [&] (double low, double high, double step)
+        {
+            double best = 0.0, bestScore = 0.0;
+            for (double b = low; b <= high; b += step)
+            {
+                const double lag = fps * 60.0 / b;
+                if (const double s = at (lag) + at (2.0 * lag) + at (4.0 * lag); s > bestScore) { bestScore = s; best = b; }
+            }
+            return best;
+        };
+        ++sections;
+        const double free = search (68.0, 185.0, 0.5);
+        bool agrees = false;
+        for (double ratio : { 0.5, 2.0 / 3.0, 0.75, 1.0, 4.0 / 3.0, 1.5, 2.0 })     // halbe, doppelte und punktierte Zählweise meinen dasselbe
+            agrees = agrees || std::abs (free / (bpm * ratio) - 1.0) < 0.02;
+        if (! agrees)
+            continue;
+        tempi.push_back (search (bpm * 0.97, bpm * 1.03, 0.05));
+        if (from < 0) { from = start; tempoThere = tempi.back(); }
+    }
+    if (sections < 3 || (double) tempi.size() < 0.75 * sections)
+        return 0.0;
+    std::sort (tempi.begin(), tempi.end());
+    const double middle = tempi[tempi.size() / 2];
+
+    // Punktierte Rhythmen täuschen 4/3 oder 2/3 des Tempos vor. Dann wiederholt sich die Musik erst nach 16/3 statt nach 4 gezählten Schlägen.
+    const double mean = std::accumulate (pulse.begin(), pulse.end(), 0.0) / n;
+    const auto repeats = [&] (double beats)
+    {
+        const double lag = fps * 60.0 / middle * beats;
+        double best = 0.0;
+        for (int l = (int) (lag * 0.99); l <= (int) (lag * 1.01) + 1 && l < n; ++l)
+        {
+            double s = 0.0;
+            for (int i = l; i < n; ++i) s += (pulse[(size_t) i] - mean) * (pulse[(size_t) (i - l)] - mean);
+            best = juce::jmax (best, s / (n - l));
+        }
+        return best;
+    };
+    double factor = 1.0;
+    if (repeats (16.0 / 3.0) > repeats (4.0))
+        factor = std::abs (std::log2 (middle * 0.75 / 126.0)) < std::abs (std::log2 (middle * 1.5 / 126.0)) ? 0.75 : 1.5;
+    tempoThere *= factor;
+    return middle * factor;
+}
+
 void TrackAnalyzer::findTempo (Result& result) const
 {
     const int n = (int) onsets.size();
@@ -217,17 +287,25 @@ void TrackAnalyzer::findTempo (Result& result) const
         fine = whole;
 
     result.confidence = juce::jlimit (0.0, 1.0, fineScore / 1.2);
+    int foldStart = 0, foldEnd = n;
+    double foldBpm = fine;
     if (result.confidence < 0.08)
-        return;
+    {
+        // Von Hand gespielt: Das Grid passt am Anfang des ersten klaren Abschnitts und läuft danach langsam auseinander.
+        fine = driftingTempo (pulse, fps, bestBpm, foldStart, foldBpm);
+        if (fine <= 0.0)
+            return;
+        foldEnd = juce::jmin (n, foldStart + (int) (10.0 * fps));
+    }
 
     // 3. Phase: Onsets auf einen Beat falten. Bass bevorzugen, sonst gewinnen Offbeat-Hi-Hats.
-    const double beatFrames = fps * 60.0 / fine;
+    const double beatFrames = fps * 60.0 / foldBpm;
     constexpr int bins = 240;
     std::array<double, bins> fold {};
     const double lowWeight = bassWeight;
-    for (int i = 0; i < n; ++i)
+    for (int i = foldStart; i < foldEnd; ++i)
     {
-        const double phase = std::fmod (i / beatFrames, 1.0) * bins, value = all[(size_t) i] + lowWeight * low[(size_t) i];
+        const double phase = std::fmod ((i - foldStart) / beatFrames, 1.0) * bins, value = all[(size_t) i] + lowWeight * low[(size_t) i];
         const int b = (int) phase;
         const double frac = phase - b;
         fold[(size_t) (b % bins)] += value * (1.0 - frac);
@@ -249,8 +327,8 @@ void TrackAnalyzer::findTempo (Result& result) const
 
     // Ein Onset erscheint, wenn der Anschlag etwa 0,37 Fenster vor dessen Ende liegt (mit Testsignalen kalibriert).
     const double latency = 0.37 * (double) ring.size() / sampleRate - (double) hop / sampleRate;
-    const double beatSeconds = 60.0 / fine;
-    double first = std::fmod (refined / bins * beatSeconds - latency + 4.0 * beatSeconds, beatSeconds);
+    const double beatSeconds = 60.0 / foldBpm;
+    double first = foldStart / fps + std::fmod (refined / bins * beatSeconds - latency + 4.0 * beatSeconds, beatSeconds);
 
     // Grid am ersten deutlich hörbaren Beat beginnen lassen; er gilt als Taktanfang.
     const auto strengthAt = [&] (double t)
@@ -262,7 +340,7 @@ void TrackAnalyzer::findTempo (Result& result) const
         return m;
     };
     std::vector<double> strengths;
-    for (double t = first; t < n / fps; t += beatSeconds) strengths.push_back (strengthAt (t));
+    for (double t = first; t < foldEnd / fps; t += beatSeconds) strengths.push_back (strengthAt (t));
     auto sorted = strengths;
     std::nth_element (sorted.begin(), sorted.begin() + (std::ptrdiff_t) sorted.size() / 2, sorted.end());
     const double threshold = 0.5 * sorted[sorted.size() / 2];

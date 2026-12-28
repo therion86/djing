@@ -10,7 +10,7 @@ class TrackAnalyzer
 public:
     struct Result
     {
-        double bpm = 0.0;           // 0 = kein stabiles Tempo gefunden
+        double bpm = 0.0;           // 0 = kein Tempo gefunden
         double firstBeat = 0.0;     // Sekunden
         double confidence = 0.0;    // 0..1
         int key = -1;
@@ -25,6 +25,7 @@ private:
     void onsetFrame();
     void keyFrame();
     void findTempo (Result&) const;
+    static double driftingTempo (const std::vector<double>& pulse, double fps, double bpm, int& from, double& tempoThere);
     void findKey (Result&) const;
 
     const double sampleRate;

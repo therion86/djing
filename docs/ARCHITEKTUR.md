@@ -44,6 +44,7 @@ sprechen nur über die Registry miteinander. MIDI Learn muss später nur eine ID
   Revision im UI-Thread; der Audio-Thread berührt die Datenbank nie.
 - **Verschobene Dateien** erkennt ein Fingerabdruck aus Dateigröße und 64 KB aus der Mitte. Cues und Grid bleiben erhalten.
 - **Analyse** läuft mit niedriger Priorität, eine Datei nach der anderen. Handkorrekturen überschreibt sie nie.
+- **Tempo:** Autokorrelation für das grobe, Spektrum der Anschläge über den ganzen Song für das genaue Tempo. Bleibt der Song dabei nicht im Takt (von Hand gespielt), zählt das mittlere Tempo, wenn mindestens drei Viertel der 20-Sekunden-Abschnitte unabhängig dasselbe ergeben. Punktierte Zählweise wird daran erkannt, dass sich die Musik erst nach 16/3 statt nach 4 Schlägen wiederholt.
 - **Beschädigte Datenbank:** Die Datei wird umbenannt aufgehoben, danach gilt die letzte Tagessicherung.
 
 ## Titelanzeige

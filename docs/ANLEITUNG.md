@@ -9,7 +9,7 @@
 - **Loops:** Die Zahl zeigt die Länge in Beats und schaltet den Loop, `/2` und `x2` ändern sie. ROLL gilt nur solange gehalten. `<<` und `>>` springen um diese Länge.
 - **SYNC** folgt dem Master-Deck (Anzeige MASTER). **KEY** hält die Tonhöhe, **QNT** rastet auf Beats, **SLIP** läuft im Hintergrund weiter.
 - **Pitch:** Die Taste über GRID schaltet den Bereich (6, 8, 16, 50 %).
-- **GRID** (oder Klick auf BPM): Tempo eingeben oder tippen, Beatgrid verschieben, Takt-Eins setzen, neu analysieren.
+- **GRID** (oder Klick auf BPM): Tempo eingeben oder tippen, Beatgrid verschieben, Takt-Eins setzen, neu analysieren. Zeigt ein Song keine BPM, hat er keinen durchgehenden Takt: dann mit **TAP** im Takt klicken.
 - **Effekte:** Effekt wählen, Deck zuweisen (A bis D), ON.
 - **Bibliothek:** Dateien oder Ordner hineinziehen oder *Importieren*. Laden: Zeile auf ein Deck ziehen, **Strg+Q** (Deck A) oder **Strg+A** (Deck B), Eingabetaste (freies Deck) oder Rechtsklick. Mehrere Songs wählst du mit Umschalt oder Strg und Klick. Zeilen lassen sich auch auf Playlists und Favoriten ziehen. Cues, Grid, eigene Tags und Kommentare stehen in der Datenbank von Djing. In Musikdateien schreibt es nur, wenn du Titel, Interpret, Album oder Genre änderst.
 - **Farben der Wellenformen:** *Einstellungen → Oberfläche*: Deckfarbe, Lautstärke (leise grün, lauter gelb, laut rot) oder Frequenzen (Bass rot, Mitten grün, Höhen hellblau).

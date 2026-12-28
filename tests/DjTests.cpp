@@ -71,6 +71,45 @@ struct AnalyzerTests : juce::UnitTest
             expectEquals (r.key, -1);
         }
 
+        beginTest ("Schwankendes Tempo wie bei Livemusik");
+        {
+            // Das Tempo wechselt alle sechs Sekunden zufällig zwischen 118,2 und 121,8 BPM, dazu dichte Hi-Hats ohne Takt.
+            juce::Random random (11);
+            const double sr = 44100.0;
+            std::vector<float> x ((size_t) (sr * 700.0));
+            double beat = 0.0, bpm = 120.0, hat = 0.0, nextHat = 0.0;
+            for (size_t i = 0; i < x.size(); ++i)
+            {
+                if (i % 264600 == 0) bpm = i == 0 ? 120.0 : 118.2 + 3.6 * random.nextDouble();
+                if ((hat += 1.0 / sr) > nextHat) { hat = 0.0; nextHat = 0.05 + 0.1 * random.nextDouble(); }
+                const double t = std::fmod (beat, 1.0) * 60.0 / bpm;
+                x[i] = (float) (0.7 * std::exp (-t * 14.0) * std::sin (pi2 * 55.0 * t) + 0.45 * std::exp (-hat * 90.0) * (random.nextDouble() * 2.0 - 1.0));
+                beat += bpm / 60.0 / sr;
+            }
+            TrackAnalyzer a (sr);
+            a.process (x.data(), x.data(), (int) x.size());
+            const auto r = a.finish();
+            logMessage ("  " + juce::String (r.bpm, 2) + " BPM, erster Beat " + juce::String (r.firstBeat, 3) + " s, Konfidenz " + juce::String (r.confidence, 3));
+            expect (r.confidence < 0.08, "der Fall mit schwankendem Tempo wird geprüft");
+            expectWithinAbsoluteError (r.bpm, 120.0, 2.0);
+            expect (r.firstBeat < 2.0 && std::abs (std::remainder (r.firstBeat, 0.5)) < 0.03, "Grid passt am Anfang");
+        }
+
+        beginTest ("Zufällige Anschläge ergeben kein Tempo");
+        {
+            juce::Random random (3);
+            std::vector<float> x (44100 * 500);
+            for (size_t start = 0; start < x.size(); start += (size_t) (44100.0 * (0.05 + 0.3 * random.nextDouble())))
+                for (size_t i = start; i < juce::jmin (x.size(), start + 8000); ++i)
+                    x[i] += (float) (0.6 * std::exp (-(double) (i - start) / 1500.0) * std::sin (pi2 * 80.0 * (double) (i - start) / 44100.0));
+            TrackAnalyzer a (44100.0);
+            a.process (x.data(), x.data(), (int) x.size());
+            const auto r = a.finish();
+            logMessage ("  " + juce::String (r.bpm, 2) + " BPM, Konfidenz " + juce::String (r.confidence, 3));
+            expect (r.confidence < 0.08, "der Fall ohne festen Takt wird geprüft");
+            expectEquals (r.bpm, 0.0);
+        }
+
         beginTest ("Tonart");
         const auto keyOf = [] (std::initializer_list<int> chords, bool minorFirst)
         {
