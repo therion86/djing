@@ -290,14 +290,14 @@ std::vector<std::int64_t> MusicLibrary::query (View view, std::int64_t listId, c
             std::erase_if (rows, [&] (auto* t) { return ! t->searchText.contains (word); });
 
     // Historie bleibt zeitlich sortiert, bis eine Spalte gewählt wird (Column 0). "Zuletzt" meint dort die Uhrzeit an diesem Abend.
-    if (view == View::history && listId != 0 && sortBy == Column::lastPlayed)
+    if ((view == View::history && listId != 0 && sortBy == Column::lastPlayed) || sortBy == Column::position)
     {
         if (! ascending) std::reverse (rows.begin(), rows.end());
     }
     else if ((int) sortBy != 0)
     {
         const auto videoCount = [this] (const LibraryTrack& t) { const auto v = countVideos (t.stored.id); return v.automatic ? 1 : v.count * 2; };
-        const auto compare = [sortBy, &videoCount] (const LibraryTrack& a, const LibraryTrack& b) -> int
+        const auto compare = [this, sortBy, &videoCount] (const LibraryTrack& a, const LibraryTrack& b) -> int
         {
             const auto number = [] (auto x, auto y) { return x < y ? -1 : (x > y ? 1 : 0); };
             const auto camelot = [] (int k) { const auto t = keyText (k); return k < 0 ? 1000 : t.getIntValue() * 2 + (t.containsChar ('B') && t.indexOfChar ('B') < 3 ? 1 : 0); };
@@ -313,6 +313,8 @@ std::vector<std::int64_t> MusicLibrary::query (View view, std::int64_t listId, c
                 case Column::duration: return number (a.duration, b.duration);
                 case Column::tags:     return a.tags.compareNatural (b.tags);
                 case Column::comment:  return a.comment.compareNatural (b.comment);
+                case Column::position: break;
+                case Column::tonight:  return number (playedTonight (b.stored.id), playedTonight (a.stored.id));
                 case Column::plays:    return number (a.playCount, b.playCount);
                 case Column::added:    return number (a.addedAt, b.addedAt);
                 case Column::video:    return number (videoCount (b), videoCount (a));
@@ -881,6 +883,31 @@ void MusicLibrary::setFavorite (std::int64_t id, bool on)
     reload (id);
 }
 
+void MusicLibrary::writeTags (std::int64_t id, const Metadata& wanted)
+{
+    const auto* t = find (id);
+    if (t == nullptr)
+        return;
+    covers.add ([this, id, wanted, file = t->file()]
+    {
+        const auto result = Metadata::write (file, wanted);
+        if (result.wasOk())
+        {
+            // Stand der Datei gleich mit übernehmen, sonst hielte der nächste Abgleich sie für geändert.
+            auto same = id;
+            store (prepare ({ FileEntry::of (file), id }), same);
+        }
+        post ([this, id, result, name = file.getFileName()]
+        {
+            if (result.failed())
+                return report (T8 ("Tags nicht geändert: ") + result.getErrorMessage() + " (" + name + ")");
+            reload (id);
+            if (const auto* changed = find (id); changed != nullptr && onTagsWritten) onTagsWritten (*changed);
+            report ("Tags gespeichert: " + name);
+        });
+    });
+}
+
 void MusicLibrary::setNotes (std::int64_t id, const juce::String& comment, const juce::String& tags)
 {
     DatabaseManager::Statement (database, "UPDATE tracks SET comment = ?, tags = ? WHERE id = ?").bind (comment).bind (tags).bind (id).run();
@@ -961,6 +988,7 @@ void MusicLibrary::loadSessions()
     DatabaseManager::Statement s (database, "SELECT s.id, s.started_at, COUNT(h.id) FROM sessions s JOIN history h ON h.session_id = s.id GROUP BY s.id ORDER BY s.started_at DESC, s.id DESC");
     while (s.step())
         sessions.push_back ({ s.getInt (0), s.getInt (1), (int) s.getInt (2) });
+    tonight = getPlayTimes (currentSession);
 }
 
 void MusicLibrary::continueSession()
@@ -969,6 +997,8 @@ void MusicLibrary::continueSession()
     DatabaseManager::Statement s (database, "SELECT session_id FROM history WHERE played_at > ? ORDER BY id DESC LIMIT 1");
     s.bind (juce::Time::currentTimeMillis() - 6 * 3600 * 1000);
     if (s.step()) currentSession = s.getInt (0);
+    loadSessions();
+    sendChangeMessage();
 }
 
 std::unordered_map<std::int64_t, std::int64_t> MusicLibrary::getPlayTimes (std::int64_t session) const

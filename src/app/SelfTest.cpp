@@ -299,6 +299,24 @@ static void checkInteraction (AppContext& app, MainComponent& main, juce::String
             }
             click (0);
             expect (model->getNumRows() == all && ! exporter->isVisible(), "Zurueck zu allen Tracks");
+            savePng (main, app.settings.getFile().getSiblingFile ("ui-gespielt.png"));
+
+            // F2: Titel ändern, bis in die Datei und auf das Deck
+            int row = 0;
+            while (row < all - 1 && ! model->getCellTooltip (row, (int) MusicLibrary::Column::title).endsWith (app.loader.getTrack (3)->file.getFileName())) ++row;
+            table->selectRow (row);
+            const auto oldTitle = app.loader.getTrack (3)->title;
+            const bool opened = table->getParentComponent()->keyPressed (juce::KeyPress (juce::KeyPress::F2Key));
+            auto* dialog = dynamic_cast<juce::AlertWindow*> (juce::Component::getCurrentlyModalComponent());
+            expect (opened && dialog != nullptr && dialog->getTextEditorContents ("title") == oldTitle, "F2 oeffnet den Dialog nicht");
+            if (dialog != nullptr)
+            {
+                dialog->getTextEditor ("title")->setText (oldTitle + " (Edit)");
+                savePng (*dialog, app.settings.getFile().getSiblingFile ("ui-tags.png"));
+                dialog->triggerButtonClick ("In Datei speichern");
+                for (int i = 0; i < 100 && app.loader.getTrack (3)->title == oldTitle; ++i) pumpMessages (50);
+                expect (app.loader.getTrack (3)->title == oldTitle + " (Edit)" && Metadata::read (app.loader.getTrack (3)->file).title == oldTitle + " (Edit)", "Titel kommt nicht in Datei und Deck an");
+            }
         }
         app.library.deletePlaylist (list);
         app.library.sendSynchronousChangeMessage();

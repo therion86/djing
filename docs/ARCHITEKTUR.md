@@ -140,6 +140,11 @@ Hintergrund-Threads. Verschobene Dateien erkennt ein Fingerabdruck aus Größe u
 `TrackLoader` fragt fünfmal je Sekunde `audienceLevel` ab (Fader mal Crossfader, dieselbe Rechnung wie die Titelanzeige). `PlayedDetector` summiert die hörbare Zeit; nach einer Minute Stille beginnt er neu, damit ein kurzes Versehen den Beginn nicht verfälscht.
 Tabelle `sessions` (Datenbank-Version 6): ein Abend, angelegt mit dem ersten gespielten Song. `tracks.last_played` steht getrennt, damit *Zuletzt* das Löschen alter Abende übersteht.
 
+## Tags schreiben
+
+`Metadata::write` ändert eine Kopie neben dem Original, liest sie zurück, vergleicht den dekodierten Ton und tauscht dann mit `ReplaceFile`. Danach übernimmt die Datenbank Größe, Datum und Fingerabdruck, damit der Ordnerabgleich die Datei nicht für fremd geändert hält.
+M4A, FLAC und WMA schreibt das Eigenschaftensystem von Windows. MP3 nicht: Dort kürzte es im Test Kommentare und eigene Felder anderer Programme. `TagWriter` schreibt deshalb MP3, WAV, AIFF und OGG Vorbis selbst, kopiert unbekannte Felder unverändert und lehnt unklare Dateien ab.
+
 ## Stabilität
 
 - **SessionGuard** schreibt alle zwei Sekunden `sitzung.json` (Decks, Positionen) und löscht sie beim sauberen Beenden. Liegt sie beim Start noch da, werden die Tracks pausiert geladen. Bei einem Absturz entsteht ein Minidump, die letzten fünf bleiben.

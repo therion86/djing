@@ -23,6 +23,7 @@ public:
     void resized() override;
     void mouseMove (const juce::MouseEvent&) override;
     void mouseExit (const juce::MouseEvent&) override { setHover (-1, 0, false); }
+    bool keyPressed (const juce::KeyPress&) override;
     bool isInterestedInFileDrag (const juce::StringArray&) override { return true; }
     void fileDragMove (const juce::StringArray&, int x, int y) override;
     void fileDragExit (const juce::StringArray&) override { setDropRow (-1); }
@@ -56,6 +57,7 @@ private:
     /** Speichert eine Playlist oder einen Abend als Text, eine Zeile je Track. */
     void exportText (View, std::int64_t listId, const juce::String& name);
     juce::String listName() const;
+    bool isOrdered() const { return view == View::history || view == View::playlist; }
     void setDropRow (int row) { if (std::exchange (dropRow, row) != row) table.repaint(); }
     /** Steht die Maus auf der Lupe am rechten Rand von Titel oder Interpret? */
     bool isOnLens (int row, int column, const juce::MouseEvent&) const;
@@ -69,6 +71,7 @@ private:
     void showImportMenu();
     void chooseFolder (const juce::String& title, std::function<void (juce::File)>);
     void editNotes (std::int64_t);
+    void editTags (std::int64_t);
     void askName (const juce::String& title, const juce::String& current, std::function<void (juce::String)>);
     void confirmRemove (Ids);
 
@@ -83,6 +86,7 @@ private:
     Ids rows;
     juce::TextEditor search;
     juce::TextButton importButton { "Importieren ..." }, exportButton { "Als TXT ..." };
+    std::unordered_map<std::int64_t, int> positions;            // Stelle in der gezeigten Playlist oder Historie
     std::unordered_map<std::int64_t, std::int64_t> playTimes;   // Uhrzeiten des gezeigten Abends
     juce::Label status;
     juce::TableListBox table { {}, this };

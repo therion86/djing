@@ -8,6 +8,9 @@ Jede Version braucht hier einen Abschnitt. Sein Text erscheint im Release auf Gi
 - Historie je Abend statt je Tag: Jeder Programmstart beginnt eine neue Liste. Nur wirklich gespielte Songs zählen, Vorhören nicht. Djing behält sie 60 Tage
 - Historie und Playlists als Textdatei speichern, eine Zeile je Song: Interpret - Titel
 - Playlists: Reihenfolge per Ziehen ändern, einen Abend als Playlist übernehmen
+- Titel, Interpret, Album und Genre ändern (F2 oder Rechtsklick), gespeichert in der Musikdatei: MP3, M4A, FLAC, WAV, AIFF, OGG, WMA
+- Bibliothek: Haken **✓** für heute schon gespielte Songs, Spalte **#** mit der Stelle in Playlist und Historie
+- Tags in WAV und AIFF werden gelesen
 - Traktor Kontrol S4 MK3 ohne Traktor nutzbar: Decks A bis D, Mixer, Effekte, Pads mit vier Modi, Drehgeber, Jogwheels, LEDs und Pegel. Noch nicht von Hand am Gerät geprüft; Motoren und Displays bleiben aus
 - Hot Cues lassen sich auch per Controller löschen
 - Licht nach Sound: Effekte folgen wahlweise dem Takt oder der Lautstärke von Bass, Mitten, Höhen oder Gesamtmix. Bass, Mitten und Höhen reagieren auf einzelne Schläge und passen sich dem Song an. Vier fertige Effekte: Bass-Puls, Pegelanzeige, Höhen-Blitzen, Bass-Farbe

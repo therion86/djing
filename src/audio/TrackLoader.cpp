@@ -151,6 +151,16 @@ juce::String TrackLoader::decode (const juce::File& file, const std::atomic<bool
     return error;
 }
 
+void TrackLoader::rename (std::int64_t id, const juce::String& title, const juce::String& artist)
+{
+    for (auto& s : slots)
+        if (s.track != nullptr && s.track->libraryId == id && id != 0)
+        {
+            s.track->title = title;
+            s.track->artist = artist;
+        }
+}
+
 void TrackLoader::assign (int deck, std::shared_ptr<Track> track)
 {
     auto& slot = slots[(size_t) deck];
@@ -187,10 +197,10 @@ void TrackLoader::analyzeAgain (int deck)
         }
         track->meta.key = result.key;
         track->meta.changed();
-        juce::MessageManager::callAsync ([this, weak, bpm = result.bpm, title = track->title]
+        juce::MessageManager::callAsync ([this, weak, bpm = result.bpm, track]
         {
             if (weak.lock() != nullptr && onMessage)
-                onMessage (title + ": " + (bpm > 0.0 ? juce::String (bpm, 2) + " BPM" : T8 ("kein stabiles Tempo gefunden")));
+                onMessage (track->title + ": " + (bpm > 0.0 ? juce::String (bpm, 2) + " BPM" : T8 ("kein stabiles Tempo gefunden")));
         });
     });
 }

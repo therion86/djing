@@ -174,7 +174,9 @@ LibraryPanel::LibraryPanel (ControlRegistry& r, AudioServices& a, SettingsManage
         header.addColumn (name, (int) c, width, 28, -1, visible ? juce::TableHeaderComponent::defaultFlags
                                                                 : juce::TableHeaderComponent::defaultFlags & ~juce::TableHeaderComponent::visible);
     };
+    add ("#", Column::position, 38);
     add ("V", Column::video, 30);
+    add (T8 ("✓"), Column::tonight, 30);
     add (T8 ("★"), Column::favorite, 30);
     add ("Titel", Column::title, 240);
     add ("Interpret", Column::artist, 170);
@@ -201,6 +203,13 @@ LibraryPanel::LibraryPanel (ControlRegistry& r, AudioServices& a, SettingsManage
         }
     }
     settings.set ("library.columns.v", true);
+    // Neue Spalte in einer gespeicherten Anordnung aus älteren Fassungen: die Nummer ganz nach vorne, der Haken neben das V.
+    if (! settings.get ("library.columns.played", false))
+    {
+        header.moveColumn ((int) Column::position, 0);
+        header.moveColumn ((int) Column::tonight, 2);
+    }
+    settings.set ("library.columns.played", true);
     if (const int c = header.getSortColumnId(); c != 0)
     {
         sortColumn = c;
@@ -253,6 +262,10 @@ void LibraryPanel::refresh()
 {
     const auto selected = selection();
     rows = library.query (view, playlist, search.getText(), (Column) table.getHeader().getSortColumnId(), table.getHeader().isSortedForwards());
+    positions.clear();
+    if (isOrdered())
+        for (auto id : library.query (view, playlist, {}, (Column) 0, true))
+            positions.try_emplace (id, (int) positions.size() + 1);
     playTimes.clear();
     if (view == View::history) playTimes = library.getPlayTimes (playlist);
     updating = true;
@@ -327,7 +340,8 @@ void LibraryPanel::exportText (View v, std::int64_t id, const juce::String& name
 bool LibraryPanel::isInterestedInDragSource (const SourceDetails& d)
 {
     // Umsortieren nur in der eigenen Reihenfolge der vollständigen Playlist.
-    return view == View::playlist && table.getHeader().getSortColumnId() == 0 && search.isEmpty() && d.description.toString().startsWith ("tracks:")
+    const int sorted = table.getHeader().getSortColumnId();
+    return view == View::playlist && (sorted == 0 || (sorted == (int) Column::position && table.getHeader().isSortedForwards())) && search.isEmpty() && d.description.toString().startsWith ("tracks:")
            && d.sourceComponent != nullptr && table.isParentOf (d.sourceComponent.get());
 }
 
@@ -460,6 +474,12 @@ juce::String LibraryPanel::cellText (const LibraryTrack& t, Column c) const
     switch (c)
     {
         case Column::favorite:   break;
+        case Column::position:
+            if (const auto it = positions.find (t.stored.id); it != positions.end()) return juce::String (it->second);
+            break;
+        case Column::tonight:
+            if (const auto at = library.playedTonight (t.stored.id); at > 0) return "Heute schon gespielt, " + juce::Time (at).formatted ("%H:%M") + " Uhr";
+            break;
         case Column::title:      return t.stored.title;
         case Column::artist:     return t.stored.artist;
         case Column::album:      return t.album;
@@ -497,6 +517,29 @@ void LibraryPanel::paintCell (juce::Graphics& g, int row, int column, int w, int
         g.fillPath (star);
         return;
     }
+    const bool played = library.playedTonight (t->stored.id) > 0;
+    if (column == (int) Column::tonight)
+    {
+        if (played)
+        {
+            juce::Path check;
+            const juce::Point<float> c ((float) w * 0.5f, (float) h * 0.5f);
+            check.startNewSubPath (c.translated (-5.5f, 0.0f));
+            check.lineTo (c.translated (-1.5f, 4.0f));
+            check.lineTo (c.translated (5.5f, -4.5f));
+            g.setColour (colours::accent);
+            g.strokePath (check, juce::PathStrokeType (2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        }
+        return;
+    }
+    if (column == (int) Column::position)
+    {
+        // In Playlist und Historie die feste Stelle, sonst einfach die Zeile
+        g.setColour (colours::dimText);
+        g.setFont (uiFont (12.0f));
+        g.drawText (isOrdered() ? cellText (*t, Column::position) : juce::String (row + 1), 0, 0, w - 6, h, juce::Justification::centredRight, false);
+        return;
+    }
     if (column == (int) Column::video)
     {
         // Hell = fest zugeordnet, blass = selbst gefunden
@@ -508,7 +551,9 @@ void LibraryPanel::paintCell (juce::Graphics& g, int row, int column, int w, int
         }
         return;
     }
-    g.setColour (t->missing ? juce::Colour (0xffe06666) : column == (int) Column::title ? colours::text : colours::text.withAlpha (0.75f));
+    // Heute schon gespielte Tracks treten zurück, in der Historie selbst nicht.
+    const float strength = (column == (int) Column::title ? 1.0f : 0.75f) * (played && view != View::history ? 0.55f : 1.0f);
+    g.setColour (t->missing ? juce::Colour (0xffe06666) : colours::text.withAlpha (strength));
     g.setFont (uiFont (14.0f));
     const bool number = column == (int) Column::bpm || column == (int) Column::duration || column == (int) Column::plays;
     const bool lens = row == hoverRow && column == hoverColumn && lensText (row, column).isNotEmpty();
@@ -709,6 +754,7 @@ void LibraryPanel::showTrackMenu()
     m.addSeparator();
     m.addItem ("Videos ...", ids.size() == 1, false, [this, id] { showSongVideoEditor (audio, id, this); });
     m.addItem ("Licht ...", ids.size() == 1, false, [this, id] { showSongLightEditor (audio, id, this); });
+    m.addItem (T8 ("Titel, Interpret, Album, Genre ändern ... (F2)"), ids.size() == 1 && first->file().existsAsFile(), false, [this, id] { editTags (id); });
     m.addItem ("Kommentar und Tags ...", ids.size() == 1, false, [this, id] { editNotes (id); });
     m.addItem ("Neu analysieren", [this, ids]
     {
@@ -787,6 +833,40 @@ void LibraryPanel::askName (const juce::String& title, const juce::String& curre
     w->enterModalState (true, juce::ModalCallbackFunction::create ([w, safe = SafePointer<LibraryPanel> (this), done = std::move (done)] (int ok)
     {
         if (const auto name = w->getTextEditorContents ("name").trim(); ok == 1 && safe != nullptr && name.isNotEmpty()) done (name);
+    }), true);
+}
+
+bool LibraryPanel::keyPressed (const juce::KeyPress& k)
+{
+    const auto ids = selection();
+    if (k != juce::KeyPress (juce::KeyPress::F2Key) || ids.size() != 1)
+        return false;
+    editTags (ids.front());
+    return true;
+}
+
+void LibraryPanel::editTags (std::int64_t id)
+{
+    auto* t = library.find (id);
+    if (t == nullptr)
+        return;
+    auto* w = new juce::AlertWindow (T8 ("Angaben zum Song ändern"), T8 ("Wird in die Musikdatei geschrieben: ") + t->file().getFileName() + T8 ("\nTon und Dateiname bleiben unverändert."), juce::MessageBoxIconType::NoIcon, this);
+    w->addTextEditor ("title", t->stored.title, "Titel");
+    w->addTextEditor ("artist", t->stored.artist, "Interpret");
+    w->addTextEditor ("album", t->album, "Album");
+    w->addTextEditor ("genre", t->genre, "Genre");
+    w->addButton ("In Datei speichern", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Abbrechen", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([w, id, safe = SafePointer<LibraryPanel> (this)] (int ok)
+    {
+        if (ok != 1 || safe == nullptr) return;
+        Metadata m;
+        m.title = w->getTextEditorContents ("title").trim();
+        m.artist = w->getTextEditorContents ("artist").trim();
+        m.album = w->getTextEditorContents ("album").trim();
+        m.genre = w->getTextEditorContents ("genre").trim();
+        if (m.title.isNotEmpty()) safe->library.writeTags (id, m);
+        else if (safe->library.onMessage) safe->library.onMessage (T8 ("Ein Titel ist nötig, es wurde nichts geändert."));
     }), true);
 }
 

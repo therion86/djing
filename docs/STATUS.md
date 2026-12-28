@@ -59,6 +59,19 @@ Grenzen:
 - Einträge von vor 1.5.0 stammen aus der alten Zählung (30 Sekunden Laufzeit, auch Vorhören).
 - Wird ein Song aus der Bibliothek entfernt, verschwindet er auch aus der Historie.
 
+## Tags in Dateien schreiben, schon gespielt (1.5.0)
+
+| Geprüft (28.12.2026, Haupt-PC) | Ergebnis |
+|---|---|
+| Testdateien MP3 (ID3 2.2, 2.3, 2.4, nur ID3v1, ohne Tags), M4A, FLAC, WAV, AIFF, OGG, WMA | geschrieben, Ton Sample für Sample gleich |
+| Kopien von 119 echten Songs, fast nur MP3 | alle geschrieben; Cover, Kommentare und übrige Felder laut ffprobe unverändert |
+| Beschädigte Tags, schreibgeschützte Datei | abgelehnt, Datei unverändert |
+| Dialog mit F2, bis in Datei und geladenes Deck; Haken und Nummer | automatisch bestanden |
+
+**Nicht geprüft:** ob Traktor seine eigenen Daten in geänderten Dateien weiter findet (die Felder bleiben erhalten), rohe AAC-Dateien (`.aac`).
+
+Grenzen: nur ein Song auf einmal; Djing schreibt nicht, solange der Song gerade geladen wird; WAV und AIFF über 1,5 GB lehnt es ab.
+
 ## Decktasten, Lupe, Wellenfarben (1.5.0)
 
 Q W E R und A S D F für Cue, Play, Takt vor und zurück; Lupe in den Spalten Titel und Interpret; Farben der Wellenformen nach Deck, Lautstärke oder Frequenzen (`ui.wave.colours`). Tasten änderbar unter *Einstellungen → Tastatur* (`KeyMap`, gespeichert als `keys.<Control-ID>`). Automatisch getestet. CUE halten per Tastatur ist vom Benutzer bestätigt. **Nicht von Hand bestätigt:** Halten von CUE, Hot Cues, Loop Roll und Pitch Bend am S4 MK3.
@@ -328,6 +341,7 @@ Liegt die Videoausgabe auf demselben Bildschirm, erscheint der Titel stattdessen
 - `DjingTests --list-devices` und `DjingTests --device-test <Treiber> <Gerät> [--loopback] [--silent]`: Test am echten Gerät
 - `DjingTests --video-formats <Ordner>`: prüft Bildgenauigkeit und Sprungzeiten umgewandelter Testvideos; `DjingTests --leaks <Ordner>`: Handles je Vorgang
 - `DjingTests --fixtures <Ordner>`: liest alle GDTF- und MA-Dateien eines Ordners, meldet abgelehnte und prüft den Blackout
+- `DjingTests --tags <Ordner>`: schreibt Tags in Kopien aller Songs eines Ordners (Unterordner `geschrieben`) und prüft sie
 - `DjingTests --library <Ordner>`: misst Einlesen und Abgleich eines echten Ordners mit temporärer Datenbank
 - `DjingTests --controllers [--leds] <Sekunden>`: zeigt angeschlossene Controller und jede Bewegung; `--leds` schaltet die LEDs nacheinander ein
 - `DjingTests --controllers --raw <Hersteller> <Produkt> <Sekunden>`: zeigt die Rohdaten eines HID-Geräts, z. B. `17cc 1720`, ohne etwas zu senden

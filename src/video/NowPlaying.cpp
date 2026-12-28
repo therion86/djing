@@ -227,7 +227,7 @@ void NowPlaying::timerCallback()
     }
     // Ein nur geladener, noch nicht laufender Track wird nicht angekündigt.
     if (decks[(size_t) deck].playing)
-        if (const auto t = loader.getTrack (deck); t != track)
+        if (const auto t = loader.getTrack (deck); t != track || (t != nullptr && (text.title != t->title || text.artist != t->artist)))
             show (t);
 }
 }

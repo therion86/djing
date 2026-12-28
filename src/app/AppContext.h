@@ -39,6 +39,7 @@ struct AppContext
             }
         video.getAudioLatencyMs = [this] { return devices.getLatencyMs(); };
         lightSync.getAudioLatencyMs = video.getAudioLatencyMs;
+        library.onTagsWritten = [this] (const LibraryTrack& t) { loader.rename (t.stored.id, t.stored.title, t.stored.artist); };
     }
 
     Theme theme;

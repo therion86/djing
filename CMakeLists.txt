@@ -48,6 +48,7 @@ set(DJING_CORE_SOURCES
     src/audio/AudioDevices.cpp
     src/library/DatabaseManager.cpp
     src/library/MetadataReader.cpp
+    src/library/TagWriter.cpp
     src/library/FolderScanner.cpp
     src/library/MusicLibrary.cpp
     src/video/ClipPlayer.cpp

@@ -44,7 +44,7 @@ public:
           chunks ((size_t) maxChunks), binChunks ((size_t) maxBinChunks) {}
 
     const juce::File file;
-    juce::String title, artist;         // nach der Übergabe unverändert
+    juce::String title, artist;         // nach der Übergabe nur noch auf dem Message-Thread
     const double sampleRate;
     mutable TrackMeta meta;
     std::int64_t libraryId = 0;         // 0 = nicht in der Bibliothek; vor der Übergabe gesetzt

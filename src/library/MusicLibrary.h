@@ -27,13 +27,13 @@ struct LibraryTrack
 
 /**
     Lokale Musikverwaltung. Öffentliche Methoden: Message-Thread. Einlesen, Suchen nach Dateien und
-    Analyse laufen auf eigenen Threads. Musikdateien werden ausschließlich gelesen.
+    Analyse laufen auf eigenen Threads. In Musikdateien schreibt nur writeTags().
 */
 class MusicLibrary : public juce::ChangeBroadcaster, public TrackStore
 {
 public:
     enum class View { all, favorites, history, missing, playlist };
-    enum class Column { favorite = 1, title, artist, album, genre, bpm, key, duration, tags, comment, plays, added, lastPlayed, video };
+    enum class Column { favorite = 1, title, artist, album, genre, bpm, key, duration, tags, comment, plays, added, lastPlayed, video, tonight, position };
     struct Playlist { std::int64_t id = 0; juce::String name; };
     /** Ein Abend: alles, was zwischen Einschalten und Beenden wirklich gespielt wurde. */
     struct Session { std::int64_t id = 0, startedAt = 0; int tracks = 0; juce::String name() const; };
@@ -72,6 +72,10 @@ public:
     void searchMissingIn (const juce::File& folder);
     void remove (const std::vector<std::int64_t>&);         // nur aus der Bibliothek, nie von der Platte
     void setFavorite (std::int64_t id, bool);
+    /** Schreibt Titel, Interpret, Album und Genre im Hintergrund in die Musikdatei und danach in die Bibliothek.
+        Klappt das Schreiben nicht, bleibt beides unverändert und onMessage nennt den Grund. */
+    void writeTags (std::int64_t id, const Metadata& wanted);
+    std::function<void (const LibraryTrack&)> onTagsWritten;
     void setNotes (std::int64_t id, const juce::String& comment, const juce::String& tags);
     void analyzeAgain (const std::vector<std::int64_t>&);
 
@@ -103,6 +107,8 @@ public:
 
     /** Abende mit gespielten Tracks, der neueste zuerst. Ältere als historyDays löscht der nächste Start. */
     const std::vector<Session>& getSessions() const { return sessions; }
+    /** Wann der Track in diesem Lauf gespielt wurde, 0 = noch nicht. */
+    std::int64_t playedTonight (std::int64_t id) const { const auto it = tonight.find (id); return it != tonight.end() ? it->second : 0; }
     /** Nach einem Absturz: Der Abend geht weiter, statt neu zu beginnen. */
     void continueSession();
     /** Wann jeder Track an diesem Abend lief (ms seit 1970). */
@@ -169,6 +175,7 @@ private:
     std::unordered_map<std::int64_t, size_t> indexOf;
     std::vector<Playlist> playlists;
     std::vector<Session> sessions;
+    std::unordered_map<std::int64_t, std::int64_t> tonight;     // getPlayTimes (currentSession)
     std::int64_t currentSession = 0;                    // 0 = in diesem Lauf ist noch nichts gespielt
     std::unordered_map<std::int64_t, std::vector<SongVideo>> songVideos;
     std::unordered_map<std::int64_t, std::vector<SongLight>> songLights;

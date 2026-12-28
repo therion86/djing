@@ -40,6 +40,142 @@ struct LibraryTests : juce::UnitTest
         writer->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
     }
 
+    // Eigene Funktion: Zusammen mit runTest() reichte der Stapelspeicher nicht.
+    void testTags (const juce::File& dir)
+    {
+        beginTest ("Tags in Dateien schreiben: Fremdes bleibt, Ton bleibt, Bibliothek und Deck ziehen nach");
+        const auto bytes = [] (const juce::File& f) { juce::MemoryBlock m; f.loadFileAsData (m); return m; };
+        const auto has = [&] (const juce::File& f, const char* text, size_t n) { const auto m = bytes (f); const auto* p = static_cast<const char*> (m.getData()); return std::search (p, p + m.getSize(), text, text + n) != p + m.getSize(); };
+        Metadata wanted;
+        wanted.title = juce::String::fromUTF8 ("Größer „Neu“ Ж");
+        wanted.artist = juce::String::fromUTF8 ("Zoë & Ünal");
+        wanted.album = "Platte";
+        const auto same = [&] (const juce::File& f, const char* what)
+        {
+            const auto r = Metadata::write (f, wanted);
+            const auto m = Metadata::read (f);
+            expect (r.wasOk() && m.title == wanted.title && m.artist == wanted.artist && m.album == wanted.album && m.genre == wanted.genre, juce::String (what) + ": " + r.getErrorMessage() + " / " + m.artist + " - " + m.title);
+            expect (Metadata::write (f, wanted).wasOk());
+            expectEquals (f.getParentDirectory().getNumberOfChildFiles (juce::File::findFiles, "._djing*"), 0, "Kopie liegen geblieben");
+        };
+
+        // MP3 in allen drei Fassungen, mit fremden Feldern; 2.3 zusätzlich mit Füllbytes (unsynchronisation)
+        juce::MemoryOutputStream audio;
+        for (int i = 0; i < 100; ++i) { audio.write ("\xff\xfb\x90\x00", 4); audio.writeRepeatedByte (0, 413); }
+        for (int version : { 2, 3, 4, 13 })
+        {
+            juce::MemoryOutputStream frames, mp3;
+            const auto frame = [&] (const char* id, const char* data, int n)
+            {
+                frames.write (id, version == 2 ? 3 : 4);
+                if (version == 2) { frames.writeByte (0); frames.writeByte ((char) (n >> 8)); frames.writeByte ((char) n); }
+                else { if (version == 4) { frames.writeByte (0); frames.writeByte (0); frames.writeByte ((char) (n >> 7)); frames.writeByte ((char) (n & 127)); } else frames.writeIntBigEndian (n); frames.writeShort (0); }
+                frames.write (data, (size_t) n);
+            };
+            juce::String big = juce::String::repeatedString ("Traktor", 40);
+            frame (version == 2 ? "TT2" : "TIT2", "\0Alt", 4);
+            frame (version == 2 ? "PRV" : "PRIV", big.toRawUTF8(), 280);
+            frame (version == 2 ? "TXX" : "TXXX", "\0Feld\0Wert", 10);
+            auto body = frames.getMemoryBlock();
+            if (version == 13) { const char filled[] { 0x00, '\xff', 0x00, 0x00 }; juce::MemoryOutputStream more; more.write (body.getData(), body.getSize()); more.write ("PRIV", 4); more.writeIntBigEndian (2); more.writeShort (0); more.write (filled + 1, 3); body = more.getMemoryBlock(); }
+            mp3.write ("ID3", 3);
+            mp3.writeByte ((char) (version == 13 ? 3 : version)); mp3.writeByte (0); mp3.writeByte (version == 13 ? '\x80' : '\0');
+            for (int shift = 21; shift >= 0; shift -= 7) mp3.writeByte ((char) ((body.getSize() >> shift) & 127));
+            mp3.write (body.getData(), body.getSize());
+            mp3.write (audio.getData(), audio.getDataSize());
+            if (version == 3) { mp3.write ("TAG", 3); mp3.writeRepeatedByte ('x', 125); }
+            const auto f = dir.getChildFile ("Tags/v" + juce::String (version) + ".mp3");
+            f.getParentDirectory().createDirectory();
+            f.replaceWithData (mp3.getData(), mp3.getDataSize());
+            const auto created = f.getCreationTime();
+            same (f, "MP3");
+            expect (has (f, big.toRawUTF8(), 280) && has (f, "\0Feld\0Wert", 10), "fremde Felder verloren");
+            expect (! has (f, "\0Alt", 4) && has (f, static_cast<const char*> (audio.getData()), audio.getDataSize()));
+            expect (f.getCreationTime() == created, "Erstelldatum");
+            if (version == 3) { const auto m = bytes (f); expect (std::memcmp (static_cast<const char*> (m.getData()) + m.getSize() - 125, "Gr\xf6\xdf" "er ?Neu?", 12) == 0, "Tag am Dateiende"); }
+        }
+
+        {
+            // Nur alte Tags am Dateiende: Jahr, Titelnummer und Kommentar kommen mit nach vorne
+            const auto f = dir.getChildFile ("Tags/alt.mp3");
+            juce::MemoryOutputStream mp3;
+            mp3.write (audio.getData(), audio.getDataSize());
+            char old[128] { 'T', 'A', 'G', 'A', 'l', 't' };
+            std::memcpy (old + 93, "1987Bemerkung", 13);
+            old[126] = 7;
+            old[127] = '\xff';
+            mp3.write (old, 128);
+            f.replaceWithData (mp3.getData(), mp3.getDataSize());
+            same (f, "ID3v1");
+            expect (has (f, "TRCK\0\0\0\x02\0\0\0" "7", 12) && has (f, "TYER\0\0\0\x05\0\0\0" "1987", 15) && has (f, "eng\0Bemerkung", 13), "alte Angaben verloren");
+        }
+
+        for (auto* path : { "Tags/x.wav", "Tags/x.ogg" })
+        {
+            const auto f = dir.getChildFile (path);
+            writeTone (f, 120.0, {}, {});
+            same (f, path);
+            wanted.title = juce::String::repeatedString ("Lang ", 20000).trim();       // OGG: Kommentar über mehrere Seiten
+            wanted.genre = "House";
+            same (f, path);
+            wanted.title = "Kurz";
+            wanted.genre = {};
+            same (f, path);
+        }
+        {
+            const auto f = dir.getChildFile ("Tags/x.aiff");
+            {
+                juce::AiffAudioFormat aiff;
+                std::unique_ptr<juce::OutputStream> stream = f.createOutputStream();
+                auto writer = aiff.createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (44100.0).withNumChannels (2).withBitsPerSample (16));
+                juce::AudioBuffer<float> b (2, 44101);
+                b.clear();
+                b.setSample (0, 100, 0.5f);
+                writer->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+            }
+            same (f, "AIFF");
+        }
+
+        // Beschädigt oder gesperrt: nichts ändert sich
+        const auto broken = dir.getChildFile ("Tags/kaputt.mp3");
+        juce::MemoryOutputStream bad;
+        bad.write ("ID3\x03\0\0\0\0\x7f\x7f" "TIT2\0\0\0\x04\0\0\0Alt", 25);
+        broken.replaceWithData (bad.getData(), bad.getDataSize());
+        auto before = bytes (broken);
+        expect (Metadata::write (broken, wanted).failed() && bytes (broken) == before, "beschaedigte Tags");
+        const auto locked = dir.getChildFile ("Tags/x.wav");
+        before = bytes (locked);
+        wanted.title = "Gesperrt";
+        {
+            juce::FileInputStream open (locked);
+            locked.setReadOnly (true);
+            expect (Metadata::write (locked, wanted).failed() && bytes (locked) == before, "schreibgeschuetzt");
+            locked.setReadOnly (false);
+        }
+
+        MusicLibrary lib (dir.getChildFile ("tags.db"));
+        juce::String message;
+        lib.onMessage = [&] (auto& m) { message = m; };
+        const auto id = lib.importNow (locked);
+        ControlRegistry registry;
+        registerAllControls (registry);
+        AudioEngine engine (registry);
+        TrackLoader loader (engine, registry, &lib);
+        lib.onTagsWritten = [&] (auto& t) { loader.rename (t.stored.id, t.stored.title, t.stored.artist); };
+        loader.load (0, locked);
+        expect (waitFor ([&] { return loader.getTrack (0) != nullptr && loader.getTrack (0)->isComplete() && ! loader.isLoading (0); }));
+        loader.getTrack (0)->meta.hotCues[1] = 3.5;
+        loader.getTrack (0)->meta.changed();
+        wanted.title = "Vom Deck";
+        lib.writeTags (id, wanted);
+        expect (waitFor ([&] { return message.isNotEmpty(); }), "Zeitlimit");
+        expect (lib.find (id)->stored.title == "Vom Deck" && loader.getTrack (0)->title == "Vom Deck" && Metadata::read (locked).title == "Vom Deck", message);
+        expect (waitFor ([&] { return juce::exactlyEqual (lib.find (id)->stored.hotCues[1], 3.5); }), "Hot Cue bleibt");
+        expect (lib.addFolder (locked.getParentDirectory()).wasOk());
+        expect (waitFor ([&] { return ! lib.isChecking() && ! lib.isImporting() && lib.openAnalyses() == 0; }));
+        expectEquals (lib.getLastCheck().changed, 0, "Abgleich haelt die Datei fuer fremd geaendert");
+    }
+
     void runTest() override
     {
         using View = MusicLibrary::View;
@@ -134,7 +270,7 @@ struct LibraryTests : juce::UnitTest
             expectEquals (session.tracks, 2);
             expect (lib.query (View::history, session.id, {}, (Column) 0, true) == std::vector<std::int64_t> { hit, anna }, "Reihenfolge wie gespielt");
             expect (lib.query (View::history, session.id, {}, Column::lastPlayed, false) == std::vector<std::int64_t> { anna, hit });
-            expect (lib.getPlayTimes (session.id)[hit] == now - 5000);
+            expect (lib.getPlayTimes (session.id)[hit] == now - 5000 && lib.playedTonight (hit) == now - 5000);
             const auto text = lib.toText ({ anna, hit });
             expect (text.startsWith ("Anna - Zweiter\r\n") && text.endsWith (juce::String::fromUTF8 (" - Größter Hit\r\n")), text);
             const auto order = [&] { return lib.query (View::playlist, playlist, {}, (Column) 0, true); };
@@ -146,6 +282,7 @@ struct LibraryTests : juce::UnitTest
             expect (order() == std::vector<std::int64_t> { anna, hit }, "auf den eigenen Platz");
             lib.removeFromSession (session.id, { anna });
             expect (lib.query (View::history, session.id, {}, (Column) 0, true) == std::vector<std::int64_t> { hit });
+            expect (lib.playedTonight (anna) == 0 && lib.playedTonight (hit) > 0);
             expect (lib.find (anna)->playCount == 0 && lib.find (anna)->lastPlayed == 0, "Zaehler nach dem Entfernen");
             {
                 // Zwei Abende von frueher: einer bleibt, einer ist zu alt.
@@ -250,6 +387,8 @@ struct LibraryTests : juce::UnitTest
             if (cover.isValid())
                 expect (cover.getPixelAt (cover.getWidth() / 2, cover.getHeight() / 2).getRed() > 200, "Cover falsch");
         }
+
+        testTags (dir);
 
         beginTest ("Beschaedigte Datenbank: Sicherung wird benutzt");
         {

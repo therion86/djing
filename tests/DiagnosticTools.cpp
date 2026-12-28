@@ -1,3 +1,4 @@
+#include "library/MetadataReader.h"
 #include "Rig.h"
 #include "audio/AudioAlign.h"
 #include "audio/AudioDecoder.h"
@@ -222,4 +223,29 @@ int runAlignTool (const juce::File& song, const juce::File& video)
     for (auto& p : result.parts)
         std::cout << "  ab Song " << juce::String (p.song, 2) << " s: Video " << juce::String (p.video, 2) << " s (Versatz " << juce::String (p.video - p.song, 2) << ")" << std::endl;
     return result.parts.empty() ? 1 : 0;
+}
+
+/** Schreibt neue Tags in Kopien aller Musikdateien eines Ordners und meldet, welche Formate das vertragen. Originale bleiben unberührt. */
+int runTagTool (const juce::File& dir)
+{
+    const MediaFoundationScope mf;
+    const auto target = dir.getChildFile ("geschrieben");
+    target.deleteRecursively();
+    target.createDirectory();
+    for (auto& f : dir.findChildFiles (juce::File::findFiles, false))
+    {
+        if (! AudioDecoder::isSupported (f)) continue;
+        const auto copy = target.getChildFile (f.getFileName());
+        f.copyFileTo (copy);
+        auto m = Metadata::read (copy);
+        const auto old = m.artist + " - " + m.title;
+        m.title = juce::String::fromUTF8 ("Größer & länger „Neu“ Ж");
+        m.artist = juce::String::fromUTF8 ("Zoë; Ünal, Çem");
+        const auto start = juce::Time::getMillisecondCounterHiRes();
+        const auto r = Metadata::write (copy, m);
+        const auto after = Metadata::read (copy);
+        std::cout << f.getFileName().paddedRight (' ', 18) << (r.wasOk() ? "ok  " : "NEIN  " + r.getErrorMessage()) << "  " << juce::roundToInt (juce::Time::getMillisecondCounterHiRes() - start) << " ms  "
+                  << old << "  ->  " << after.artist << " - " << after.title << " | " << after.album << " | " << after.genre << std::endl;
+    }
+    return 0;
 }

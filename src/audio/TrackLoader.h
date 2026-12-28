@@ -40,6 +40,9 @@ public:
     /** Übergibt einen bereits dekodierten Track an Anzeige und Engine. */
     void assign (int deck, std::shared_ptr<Track>);
 
+    /** Titel und Interpret wurden in der Bibliothek geändert: geladene Tracks zeigen es sofort. */
+    void rename (std::int64_t libraryId, const juce::String& title, const juce::String& artist);
+
     /** Ermittelt Grid und Tonart des geladenen Tracks neu und überschreibt Handkorrekturen. */
     void analyzeAgain (int deck);
 

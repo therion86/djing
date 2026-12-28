@@ -10,6 +10,7 @@ int runLeakTool (const juce::File&);
 int runFormatTool (const juce::File&);
 int runFixtureTool (const juce::File&);
 int runNodeTool();
+int runTagTool (const juce::File&);
 int runSoundTool (const juce::StringArray&);
 int runAlignTool (const juce::File& song, const juce::File& video);
 
@@ -40,6 +41,8 @@ int main (int argc, char* argv[])
         return runLeakTool (juce::File (juce::String::fromUTF8 (argv[2])));
     if (argc == 3 && juce::String (argv[1]) == "--fixtures")         // <Ordner mit GDTF- oder MA-Dateien>
         return runFixtureTool (juce::File (juce::String::fromUTF8 (argv[2])));
+    if (argc == 3 && juce::String (argv[1]) == "--tags")             // <Ordner mit Musik>; schreibt nur in Kopien im Unterordner "geschrieben"
+        return runTagTool (juce::File (juce::String::fromUTF8 (argv[2])));
     if (argc == 2 && juce::String (argv[1]) == "--nodes")            // sucht Art-Net-Geräte, verändert nichts
         return runNodeTool();
     if (argc == 3 && juce::String (argv[1]) == "--sound")          // <Textdatei mit einem Songpfad je Zeile>, nur lesend
