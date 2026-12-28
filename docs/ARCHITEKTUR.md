@@ -9,7 +9,7 @@
 | Build | CMake + Ninja aus den vorhandenen Build Tools | keine Installation nötig |
 | Einstellungen | JSON, atomar ersetzt, mit `.bak` | lesbar, übersteht Abstürze |
 | Bibliothek | SQLite aus Windows (`winsqlite3`), WAL | lokale Datenbank ohne Server und ohne weitere Abhängigkeit |
-| Tags und Cover | Windows-Eigenschaftensystem, nur lesend | alle Formate ohne eigene Parser |
+| Tags und Cover | Windows-Eigenschaftensystem; MP3, WAV, AIFF und OGG schreibt `TagWriter` | siehe *Tags schreiben* |
 | Key Lock | Signalsmith Stretch 1.4.0 (MIT) | gute Qualität, kostenlos, nur Header |
 | Video | Media Foundation + Direct3D 11 | Hardware-Dekodierung ohne Zusatzbibliothek; eigene Shader (HLSL), von Windows übersetzt |
 | HID (geplant) | Windows-HID-API | dokumentiert, im SDK enthalten |
