@@ -7,6 +7,30 @@
 
 namespace dj
 {
+double audienceLevel (const ControlRegistry& r, AudioEngine& engine, int deck)
+{
+    if (engine.getMixer().external.load())
+        return 1.0;
+    const auto cross = curves::crossfader (r.get ("mixer.crossfader").get(), r.get ("mixer.crossfader.curve").get());
+    return r.get (channelId (deck, "fader")).get() * curves::side (cross, r.get (channelId (deck, "xfader")).get());
+}
+
+bool PlayedDetector::update (bool audible, double seconds, double needed, std::int64_t now)
+{
+    if (counted)
+        return false;
+    if (! audible)
+    {
+        // Kurz auf den Master geraten und wieder weg: Beim echten Einsatz beginnt die Zählung neu.
+        if ((silent += seconds) > 60.0) heard = 0.0;
+        return false;
+    }
+    silent = 0.0;
+    if (juce::exactlyEqual (heard, 0.0)) start = now;
+    heard += seconds;
+    return counted = heard >= needed;
+}
+
 TrackLoader::TrackLoader (AudioEngine& e, ControlRegistry& r, TrackStore* s) : engine (e), registry (r), store (s) { startTimer (200); }
 
 TrackLoader::~TrackLoader()
@@ -36,16 +60,14 @@ void TrackLoader::timerCallback()
             store->save (*slot.track);
         }
 
-        // Nach 30 Sekunden Spielzeit zählt der Track als gespielt.
-        const double now = juce::Time::getMillisecondCounterHiRes();
-        if (registry.get (deckId (d, "play")).isOn())
-            slot.playedSeconds += juce::jlimit (0.0, 1.0, (now - slot.lastCheckMs) * 0.001);
+        // Vorhören bei geschlossenem Fader zählt nicht. Am Hardware-Mixer ist der Fader unbekannt, dort hilft nur eine längere Spielzeit.
+        const double now = juce::Time::getMillisecondCounterHiRes(), seconds = juce::jlimit (0.0, 1.0, (now - slot.lastCheckMs) * 0.001);
         slot.lastCheckMs = now;
-        if (! slot.counted && slot.playedSeconds >= 30.0)
-        {
-            slot.counted = true;
-            store->played (*slot.track, d);
-        }
+        const bool external = engine.getMixer().external.load();
+        const bool audible = registry.get (deckId (d, "play")).isOn() && audienceLevel (registry, engine, d) >= 0.1
+                             && (external || registry.get ("mixer.master").get() > 0.01);
+        if (slot.played.update (audible, seconds, external ? 90.0 : 30.0, juce::Time::currentTimeMillis()))
+            store->played (*slot.track, d, slot.played.getStart());
     }
 }
 
@@ -137,8 +159,7 @@ void TrackLoader::assign (int deck, std::shared_ptr<Track> track)
         store->save (*slot.track);
     slot.track = track;
     slot.savedRevision = track->meta.revision.load();
-    slot.playedSeconds = 0.0;
-    slot.counted = false;
+    slot.played = {};
     engine.deck (deck).setTrack (std::move (track));
 }
 

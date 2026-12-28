@@ -35,6 +35,9 @@ public:
     enum class View { all, favorites, history, missing, playlist };
     enum class Column { favorite = 1, title, artist, album, genre, bpm, key, duration, tags, comment, plays, added, lastPlayed, video };
     struct Playlist { std::int64_t id = 0; juce::String name; };
+    /** Ein Abend: alles, was zwischen Einschalten und Beenden wirklich gespielt wurde. */
+    struct Session { std::int64_t id = 0, startedAt = 0; int tracks = 0; juce::String name() const; };
+    static constexpr int historyDays = 60;
 
     explicit MusicLibrary (const juce::File& databaseFile);
     ~MusicLibrary() override;
@@ -55,7 +58,8 @@ public:
     void startBackgroundWork();
 
     const LibraryTrack* find (std::int64_t id) const;
-    std::vector<std::int64_t> query (View, std::int64_t playlistId, const juce::String& search, Column sortBy, bool ascending) const;
+    /** listId: Playlist oder Abend der Historie (0 = alle Abende, jeder Track einmal). */
+    std::vector<std::int64_t> query (View, std::int64_t listId, const juce::String& search, Column sortBy, bool ascending) const;
     int size() const { return (int) tracks.size(); }
     int openAnalyses() const { return pendingAnalyses.load(); }
     bool isImporting() const { return reading.load() || openImports.load() > 0; }
@@ -94,6 +98,19 @@ public:
     void deletePlaylist (std::int64_t id);
     void addToPlaylist (std::int64_t playlist, const std::vector<std::int64_t>&);
     void removeFromPlaylist (std::int64_t playlist, const std::vector<std::int64_t>&);
+    /** Verschiebt Tracks innerhalb der Playlist vor die Stelle index (gezählt vor dem Verschieben). */
+    void moveInPlaylist (std::int64_t playlist, const std::vector<std::int64_t>&, int index);
+
+    /** Abende mit gespielten Tracks, der neueste zuerst. Ältere als historyDays löscht der nächste Start. */
+    const std::vector<Session>& getSessions() const { return sessions; }
+    /** Nach einem Absturz: Der Abend geht weiter, statt neu zu beginnen. */
+    void continueSession();
+    /** Wann jeder Track an diesem Abend lief (ms seit 1970). */
+    std::unordered_map<std::int64_t, std::int64_t> getPlayTimes (std::int64_t session) const;
+    void removeFromSession (std::int64_t session, const std::vector<std::int64_t>&);
+    void deleteSession (std::int64_t id);
+    /** Eine Zeile je Track in der Form "Interpret - Titel". */
+    juce::String toText (const std::vector<std::int64_t>&) const;
 
     /** Lädt das Cover im Hintergrund und meldet es auf dem Message-Thread. */
     void loadCover (const juce::File&, std::function<void (juce::Image)>);
@@ -101,7 +118,7 @@ public:
     // TrackStore
     StoredTrack lookup (const juce::File&) override;
     void save (const Track&) override;
-    void played (const Track&, int deck) override;
+    void played (const Track&, int deck, std::int64_t startedAt) override;
 
     std::function<void (const juce::String&)> onMessage;
     const juce::String& getWarning() const { return database.getWarning(); }
@@ -143,6 +160,7 @@ private:
     void check (bool atStart);
     void refreshTracks (const std::vector<std::int64_t>&);
     void loadFolders();
+    void loadSessions();
     static juce::String fingerprint (const juce::File&);
 
     const juce::File databaseFile;
@@ -150,6 +168,8 @@ private:
     std::vector<LibraryTrack> tracks;
     std::unordered_map<std::int64_t, size_t> indexOf;
     std::vector<Playlist> playlists;
+    std::vector<Session> sessions;
+    std::int64_t currentSession = 0;                    // 0 = in diesem Lauf ist noch nichts gespielt
     std::unordered_map<std::int64_t, std::vector<SongVideo>> songVideos;
     std::unordered_map<std::int64_t, std::vector<SongLight>> songLights;
     std::unordered_set<std::int64_t> foundVideos;

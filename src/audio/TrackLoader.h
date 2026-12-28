@@ -5,6 +5,23 @@
 
 namespace dj
 {
+/** Hörbarer Anteil eines Decks im Master nach Fader und Crossfader, 0 bis 1. Bei External Mixing sind die Fader unbekannt: 1. */
+double audienceLevel (const ControlRegistry&, AudioEngine&, int deck);
+
+/** Unterscheidet gespielte von nur vorgehörten Tracks: Es zählt nur die Zeit, in der das Publikum den Track hört. */
+class PlayedDetector
+{
+public:
+    /** true genau einmal, sobald der Track lange genug zu hören war. */
+    bool update (bool audible, double seconds, double neededSeconds, std::int64_t now);
+    std::int64_t getStart() const { return start; }
+
+private:
+    double heard = 0.0, silent = 0.0;
+    std::int64_t start = 0;
+    bool counted = false;
+};
+
 /**
     Lädt Tracks im Hintergrund auf die Decks. Öffentliche Methoden: Message-Thread.
     Ein Track ist spielbar, sobald sein Anfang dekodiert ist; der Rest folgt während der Wiedergabe.
@@ -42,8 +59,8 @@ private:
         std::shared_ptr<std::atomic<bool>> cancelled;
         bool loading = false;
         std::uint32_t savedRevision = 0;
-        double playedSeconds = 0.0, lastCheckMs = 0.0;
-        bool counted = false;
+        double lastCheckMs = 0.0;
+        PlayedDetector played;
     };
 
     AudioEngine& engine;

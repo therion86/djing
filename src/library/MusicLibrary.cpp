@@ -30,8 +30,7 @@ static std::vector<SongVideo::Cut> cutsFrom (const juce::String& text)
 
 static const char* const columnsSql =
     "SELECT t.id, t.path, t.title, t.artist, t.album, t.genre, t.comment, t.tags, t.duration, t.bpm, t.first_beat, t.music_key, "
-    "t.cue, t.hot_cues, t.favorite, t.play_count, t.added_at, t.missing, t.analyzed, "
-    "(SELECT MAX(h.played_at) FROM history h WHERE h.track_id = t.id) FROM tracks t ";
+    "t.cue, t.hot_cues, t.favorite, t.play_count, t.added_at, t.missing, t.analyzed, t.last_played FROM tracks t ";
 
 static juce::String cuesToText (const std::array<double, 8>& cues)
 {
@@ -74,6 +73,9 @@ MusicLibrary::MusicLibrary (const juce::File& f)
 {
     for (int i = 0; i < juce::jlimit (1, 4, juce::SystemStats::getNumCpus() / 4); ++i)
         analysis.push_back (std::make_unique<Worker> ("Djing Analyse " + juce::String (i + 1), juce::Thread::Priority::background));
+    const auto oldest = juce::Time::currentTimeMillis() - (std::int64_t) historyDays * 24 * 3600 * 1000;
+    DatabaseManager::Statement (database, "DELETE FROM history WHERE session_id IN (SELECT id FROM sessions WHERE started_at < ?)").bind (oldest).run();
+    DatabaseManager::Statement (database, "DELETE FROM sessions WHERE started_at < ?").bind (oldest).run();
     load();
     loadFolders();
 }
@@ -151,6 +153,7 @@ void MusicLibrary::load()
     DatabaseManager::Statement l (database, "SELECT track_id, song_offset, executor, cue FROM track_lights ORDER BY song_offset, id");
     while (l.step())
         songLights[l.getInt (0)].push_back ({ l.getDouble (1), juce::jlimit (0, numLightExecutors - 1, (int) l.getInt (2)), (int) l.getInt (3) });
+    loadSessions();
     sendChangeMessage();
 }
 
@@ -260,16 +263,17 @@ const LibraryTrack* MusicLibrary::find (std::int64_t id) const
     return it != indexOf.end() ? &tracks[it->second] : nullptr;
 }
 
-std::vector<std::int64_t> MusicLibrary::query (View view, std::int64_t playlistId, const juce::String& search, Column sortBy, bool ascending) const
+std::vector<std::int64_t> MusicLibrary::query (View view, std::int64_t listId, const juce::String& search, Column sortBy, bool ascending) const
 {
     auto& db = const_cast<DatabaseManager&> (database);
     std::vector<const LibraryTrack*> rows;
     if (view == View::history || view == View::playlist)
     {
-        DatabaseManager::Statement s (db, view == View::history ? "SELECT track_id FROM history GROUP BY track_id ORDER BY MAX(id) DESC"
+        DatabaseManager::Statement s (db, view == View::history ? (listId == 0 ? "SELECT track_id FROM history GROUP BY track_id ORDER BY MAX(id) DESC"
+                                                                                                 : "SELECT track_id FROM history WHERE session_id = ? ORDER BY played_at, id")
                                                                 : "SELECT track_id FROM playlist_tracks WHERE playlist_id = ? ORDER BY id");
-        if (view == View::playlist)
-            s.bind (playlistId);
+        if (listId != 0)
+            s.bind (listId);
         while (s.step())
             if (auto* t = find (s.getInt (0)))
                 rows.push_back (t);
@@ -285,8 +289,12 @@ std::vector<std::int64_t> MusicLibrary::query (View view, std::int64_t playlistI
         if (word.isNotEmpty())
             std::erase_if (rows, [&] (auto* t) { return ! t->searchText.contains (word); });
 
-    // Historie bleibt zeitlich sortiert, bis eine Spalte gewählt wird (Column 0).
-    if ((int) sortBy != 0)
+    // Historie bleibt zeitlich sortiert, bis eine Spalte gewählt wird (Column 0). "Zuletzt" meint dort die Uhrzeit an diesem Abend.
+    if (view == View::history && listId != 0 && sortBy == Column::lastPlayed)
+    {
+        if (! ascending) std::reverse (rows.begin(), rows.end());
+    }
+    else if ((int) sortBy != 0)
     {
         const auto videoCount = [this] (const LibraryTrack& t) { const auto v = countVideos (t.stored.id); return v.automatic ? 1 : v.count * 2; };
         const auto compare = [sortBy, &videoCount] (const LibraryTrack& a, const LibraryTrack& b) -> int
@@ -916,6 +924,95 @@ void MusicLibrary::removeFromPlaylist (std::int64_t playlist, const std::vector<
     sendChangeMessage();
 }
 
+void MusicLibrary::moveInPlaylist (std::int64_t playlist, const std::vector<std::int64_t>& ids, int index)
+{
+    const auto before = query (View::playlist, playlist, {}, (Column) 0, true);
+    const auto moved = [&ids] (std::int64_t id) { return std::find (ids.begin(), ids.end(), id) != ids.end(); };
+    std::vector<std::int64_t> order, block;
+    size_t target = 0;
+    for (size_t i = 0; i < before.size(); ++i)
+    {
+        if ((int) i < index && ! moved (before[i])) ++target;
+        (moved (before[i]) ? block : order).push_back (before[i]);
+    }
+    order.insert (order.begin() + (std::ptrdiff_t) target, block.begin(), block.end());
+    if (order == before)
+        return;
+    {
+        DatabaseManager::Transaction t (database);
+        DatabaseManager::Statement (database, "DELETE FROM playlist_tracks WHERE playlist_id = ?").bind (playlist).run();
+        for (auto id : order)
+            DatabaseManager::Statement (database, "INSERT INTO playlist_tracks (playlist_id, track_id) VALUES (?, ?)").bind (playlist).bind (id).run();
+    }
+    sendChangeMessage();
+}
+
+//==============================================================================
+juce::String MusicLibrary::Session::name() const
+{
+    static const char* const days[] { "So", "Mo", "Di", "Mi", "Do", "Fr", "Sa" };
+    const juce::Time t (startedAt);
+    return juce::String (days[t.getDayOfWeek()]) + t.formatted (" %d.%m. %H:%M");
+}
+
+void MusicLibrary::loadSessions()
+{
+    sessions.clear();
+    DatabaseManager::Statement s (database, "SELECT s.id, s.started_at, COUNT(h.id) FROM sessions s JOIN history h ON h.session_id = s.id GROUP BY s.id ORDER BY s.started_at DESC, s.id DESC");
+    while (s.step())
+        sessions.push_back ({ s.getInt (0), s.getInt (1), (int) s.getInt (2) });
+}
+
+void MusicLibrary::continueSession()
+{
+    // Ein Absturz von gestern gehört nicht mehr zum heutigen Abend.
+    DatabaseManager::Statement s (database, "SELECT session_id FROM history WHERE played_at > ? ORDER BY id DESC LIMIT 1");
+    s.bind (juce::Time::currentTimeMillis() - 6 * 3600 * 1000);
+    if (s.step()) currentSession = s.getInt (0);
+}
+
+std::unordered_map<std::int64_t, std::int64_t> MusicLibrary::getPlayTimes (std::int64_t session) const
+{
+    std::unordered_map<std::int64_t, std::int64_t> times;
+    DatabaseManager::Statement s (const_cast<DatabaseManager&> (database), "SELECT track_id, MIN(played_at) FROM history WHERE session_id = ? GROUP BY track_id");
+    s.bind (session);
+    while (s.step()) times[s.getInt (0)] = s.getInt (1);
+    return times;
+}
+
+void MusicLibrary::removeFromSession (std::int64_t session, const std::vector<std::int64_t>& ids)
+{
+    {
+        DatabaseManager::Transaction t (database);
+        for (auto id : ids)
+        {
+            // War es doch nur Vorhören, stimmen auch Zähler und "Zuletzt" wieder.
+            DatabaseManager::Statement (database, "UPDATE tracks SET play_count = MAX (0, play_count - (SELECT COUNT(*) FROM history WHERE session_id = ? AND track_id = tracks.id)) WHERE id = ?").bind (session).bind (id).run();
+            DatabaseManager::Statement (database, "DELETE FROM history WHERE session_id = ? AND track_id = ?").bind (session).bind (id).run();
+            DatabaseManager::Statement (database, "UPDATE tracks SET last_played = COALESCE ((SELECT MAX (h.played_at) FROM history h WHERE h.track_id = tracks.id), 0) WHERE id = ?").bind (id).run();
+        }
+    }
+    load();
+}
+
+void MusicLibrary::deleteSession (std::int64_t id)
+{
+    // Zähler und "Zuletzt" der Tracks bleiben: Gespielt wurden sie ja.
+    DatabaseManager::Statement (database, "DELETE FROM history WHERE session_id = ?").bind (id).run();
+    DatabaseManager::Statement (database, "DELETE FROM sessions WHERE id = ?").bind (id).run();
+    if (currentSession == id) currentSession = 0;
+    load();
+}
+
+juce::String MusicLibrary::toText (const std::vector<std::int64_t>& ids) const
+{
+    juce::String text;
+    for (auto id : ids)
+        if (auto* t = find (id))
+            text << (t->stored.artist.trim().isNotEmpty() ? t->stored.artist.trim() + " - " : juce::String()) << t->stored.title.trim() << "\r\n";
+    return text;
+}
+
 void MusicLibrary::loadCover (const juce::File& f, std::function<void (juce::Image)> done)
 {
     covers.add ([this, f, done = std::move (done)]
@@ -953,12 +1050,34 @@ void MusicLibrary::save (const Track& t)
     catch (const std::exception& e) { report (T8 ("Speichern in der Bibliothek fehlgeschlagen: ") + e.what()); }
 }
 
-void MusicLibrary::played (const Track& t, int deck)
+void MusicLibrary::played (const Track& t, int deck, std::int64_t startedAt)
 {
     if (t.libraryId == 0)
         return;
-    DatabaseManager::Statement (database, "INSERT INTO history (track_id, deck, played_at) VALUES (?, ?, ?)").bind (t.libraryId).bind (deck).bind ((std::int64_t) juce::Time::currentTimeMillis()).run();
-    DatabaseManager::Statement (database, "UPDATE tracks SET play_count = play_count + 1 WHERE id = ?").bind (t.libraryId).run();
-    reload (t.libraryId);
+    try
+    {
+        {
+            // Derselbe Track auf einem zweiten Deck ist kein neuer Eintrag.
+            DatabaseManager::Statement last (database, "SELECT track_id FROM history WHERE session_id = ? ORDER BY id DESC LIMIT 1");
+            last.bind (currentSession);
+            if (currentSession != 0 && last.step() && last.getInt (0) == t.libraryId)
+                return;
+        }
+        auto session = currentSession;
+        {
+            DatabaseManager::Transaction transaction (database);
+            if (session == 0)
+            {
+                DatabaseManager::Statement (database, "INSERT INTO sessions (started_at) VALUES (?)").bind (startedAt).run();
+                session = database.lastInsertId();
+            }
+            DatabaseManager::Statement (database, "INSERT INTO history (track_id, deck, played_at, session_id) VALUES (?, ?, ?, ?)").bind (t.libraryId).bind (deck).bind (startedAt).bind (session).run();
+            DatabaseManager::Statement (database, "UPDATE tracks SET play_count = play_count + 1, last_played = ? WHERE id = ?").bind (startedAt).bind (t.libraryId).run();
+        }
+        currentSession = session;
+        loadSessions();
+        reload (t.libraryId);
+    }
+    catch (const std::exception& e) { report (T8 ("Speichern der Historie fehlgeschlagen: ") + e.what()); }
 }
 }

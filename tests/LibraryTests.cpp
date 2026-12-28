@@ -119,8 +119,44 @@ struct LibraryTests : juce::UnitTest
             expectWithinAbsoluteError (lib.find (hit)->stored.hotCues[5], 9.0, 1.0e-9, "Aenderung kurz vor dem Laden verloren");
             expect (waitFor ([&] { return loader.getTrack (0) != track && ! loader.isLoading (0); }));
             loader.assign (0, track);
-            lib.played (*track, 0);
+            const auto other = std::make_shared<Track> (lib.find (anna)->file(), 48000.0, 480);
+            other->libraryId = anna;
+            const auto now = juce::Time::currentTimeMillis();
+            const std::int64_t day = 24 * 3600 * 1000;
+            lib.played (*track, 0, now - 5000);
+            lib.played (*track, 1, now - 4000);             // derselbe Track auf dem zweiten Deck
+            lib.played (*other, 1, now);
             expectEquals (lib.find (hit)->playCount, 1);
+
+            beginTest ("Historie je Abend, Export, Reihenfolge der Playlist");
+            expectEquals ((int) lib.getSessions().size(), 1);
+            const auto session = lib.getSessions().front();
+            expectEquals (session.tracks, 2);
+            expect (lib.query (View::history, session.id, {}, (Column) 0, true) == std::vector<std::int64_t> { hit, anna }, "Reihenfolge wie gespielt");
+            expect (lib.query (View::history, session.id, {}, Column::lastPlayed, false) == std::vector<std::int64_t> { anna, hit });
+            expect (lib.getPlayTimes (session.id)[hit] == now - 5000);
+            const auto text = lib.toText ({ anna, hit });
+            expect (text.startsWith ("Anna - Zweiter\r\n") && text.endsWith (juce::String::fromUTF8 (" - Größter Hit\r\n")), text);
+            const auto order = [&] { return lib.query (View::playlist, playlist, {}, (Column) 0, true); };
+            lib.moveInPlaylist (playlist, { hit }, 0);
+            expect (order() == std::vector<std::int64_t> { hit, anna });
+            lib.moveInPlaylist (playlist, { hit }, 2);
+            expect (order() == std::vector<std::int64_t> { anna, hit });
+            lib.moveInPlaylist (playlist, { hit }, 1);
+            expect (order() == std::vector<std::int64_t> { anna, hit }, "auf den eigenen Platz");
+            lib.removeFromSession (session.id, { anna });
+            expect (lib.query (View::history, session.id, {}, (Column) 0, true) == std::vector<std::int64_t> { hit });
+            expect (lib.find (anna)->playCount == 0 && lib.find (anna)->lastPlayed == 0, "Zaehler nach dem Entfernen");
+            {
+                // Zwei Abende von frueher: einer bleibt, einer ist zu alt.
+                DatabaseManager d (db);
+                for (auto age : { 10 * day, (MusicLibrary::historyDays + 1) * day })
+                {
+                    DatabaseManager::Statement (d, "INSERT INTO sessions (started_at) VALUES (?)").bind (now - age).run();
+                    const auto id = d.lastInsertId();
+                    DatabaseManager::Statement (d, "INSERT INTO history (track_id, deck, played_at, session_id) VALUES (?, 0, ?, ?)").bind (hit).bind (now - age).bind (id).run();
+                }
+            }
             loader.load (1, lib.find (hit)->file());
             expect (loader.getTrack (1) == track, "Gleiche Datei auf zwei Decks teilt sich den Track");
         }
@@ -137,6 +173,19 @@ struct LibraryTests : juce::UnitTest
             expectEquals (t->stored.cue, 1.5);
             expectEquals (lib.find (anna)->comment, juce::String ("Guter Einstieg; DROP TABLE tracks; '\""));
             expect (lib.query (View::history, 0, {}, (Column) 0, true) == std::vector<std::int64_t> { hit });
+            expectEquals ((int) lib.getSessions().size(), 2, "alter Abend geloescht");
+            {
+                Track again (t->file(), 48000.0, 480);
+                again.libraryId = hit;
+                lib.played (again, 0, juce::Time::currentTimeMillis());
+                expectEquals ((int) lib.getSessions().size(), 3, "neuer Start = neuer Abend");
+                lib.deleteSession (lib.getSessions().front().id);
+                lib.continueSession();                      // nach einem Absturz geht der Abend weiter
+                again.libraryId = anna;
+                lib.played (again, 0, juce::Time::currentTimeMillis());
+                expect (lib.getSessions().size() == 2 && lib.getSessions().front().tracks == 2);
+                lib.removeFromSession (lib.getSessions().front().id, { anna });
+            }
             expectEquals (lib.getPlaylists().front().name, juce::String ("Samstag"));
 
             beginTest ("Verschobene Dateien werden erkannt, Cues bleiben erhalten");

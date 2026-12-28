@@ -202,13 +202,11 @@ void NowPlaying::timerCallback()
 {
     const double now = juce::Time::getMillisecondCounterHiRes(), seconds = juce::jlimit (0.0, 1.0, (now - lastMs) * 0.001);
     lastMs = now;
-    const auto cross = curves::crossfader (registry.get ("mixer.crossfader").get(), registry.get ("mixer.crossfader.curve").get());
     // Am Hardware-Mixer sind die Faderstellungen unbekannt: Der Titel wechselt dann, wenn der laufende Track endet, oder per TITEL.
-    const bool external = engine.getMixer().external.load();
     NowPlayingSelector::Decks decks {};
     for (int d = 0; d < AudioEngine::numDecks; ++d)
         decks[(size_t) d] = { registry.get (deckId (d, "play")).isOn() && loader.getTrack (d) != nullptr,
-                              external ? 1.0 : registry.get (channelId (d, "fader")).get() * curves::side (cross, registry.get (channelId (d, "xfader")).get()) };
+                              audienceLevel (registry, engine, d) };
 
     const int pinned = selector.getPinned();
     if (pinned >= 0 && loader.getTrack (pinned) != pinnedTrack)

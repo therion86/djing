@@ -1096,15 +1096,19 @@ struct LightTests : juce::UnitTest
         }
         {
             DatabaseManager d (dir.getChildFile ("library.db"));            // Stand von Version 1.2.0
+            for (const std::int64_t at : { 1000, 2000, 100000000 })     // alte Historie: zwei Abende
+                DatabaseManager::Statement (d, "INSERT INTO history (track_id, deck, played_at) VALUES (?, 0, ?)").bind (id).bind (juce::Time::currentTimeMillis() - 200000000 + at).run();
             DatabaseManager::Statement (d, "DROP TABLE track_lights").run();
             DatabaseManager::Statement (d, "DROP TABLE video_fits").run();
-            for (auto* sql : { "ALTER TABLE track_videos DROP COLUMN speed", "ALTER TABLE track_videos DROP COLUMN cuts", "ALTER TABLE track_videos DROP COLUMN fit" })
+            for (auto* sql : { "DROP TABLE sessions", "DROP INDEX history_session", "ALTER TABLE history DROP COLUMN session_id", "ALTER TABLE tracks DROP COLUMN last_played",
+                               "ALTER TABLE track_videos DROP COLUMN speed", "ALTER TABLE track_videos DROP COLUMN cuts", "ALTER TABLE track_videos DROP COLUMN fit" })
                 DatabaseManager::Statement (d, sql).run();
             DatabaseManager::Statement (d, "PRAGMA user_version = 3").run();
         }
         {
             MusicLibrary library (dir.getChildFile ("library.db"));
             expect (library.find (id) != nullptr && library.getLights (id).empty());
+            expect (library.getSessions().size() == 2 && library.getSessions()[1].tracks == 2 && library.find (id)->lastPlayed > 0, "alte Historie in Abende geteilt");
             library.setLights (id, { { 1.0, 7, 0 } });
             expectEquals ((int) library.getLights (id).size(), 1);
         }

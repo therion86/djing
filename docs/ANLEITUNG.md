@@ -14,6 +14,9 @@
 - **Bibliothek:** Dateien oder Ordner hineinziehen oder *Importieren*. Doppelklick lädt auf ein freies Deck, Zeilen lassen sich auf Decks, Playlists und Favoriten ziehen, Rechtsklick zeigt alles Weitere. Djing liest Musikdateien nur, Cues, Grid, Tags und Kommentare stehen in der eigenen Datenbank.
 - **Farben der Wellenformen:** *Einstellungen → Oberfläche*: Deckfarbe, Lautstärke (leise grün, lauter gelb, laut rot) oder Frequenzen (Bass rot, Mitten grün, Höhen hellblau).
 - **Schnell suchen:** Fährst du mit der Maus über Titel oder Interpret, erscheint rechts in der Spalte eine Lupe. Ein Klick darauf sucht in allen Tracks danach. Beim Titel zählt der Teil vor der Klammer, so findest du auch Remixe. Esc im Suchfeld zeigt wieder alles.
+- **Playlists für Gigs:** links **+ Neue Playlist**, dann Songs aus der Liste auf den Namen ziehen. In der Playlist ändert Ziehen die Reihenfolge. Nach einem Klick auf einen Spaltenkopf stellt ein Klick auf den Playlist-Namen sie wieder her. Entf nimmt einen Song heraus. Rechtsklick auf den Namen: umbenennen, als Text speichern, löschen.
+- **Historie:** Jeder Start von Djing beginnt einen neuen Abend, links unter HISTORIE. Ein Song zählt, sobald er zusammen 30 Sekunden im Master zu hören war (Fader und Crossfader offen). Vorhören im Kopfhörer bei geschlossenem Fader zählt nicht, auch wenn der Song danach im Deck bleibt. Falsches entfernt die Entf-Taste. Nach einem Absturz geht der Abend weiter. Djing löscht Abende nach 60 Tagen.
+- **Liste als Text:** *Als TXT ...* über der Liste speichert eine Historie oder Playlist, eine Zeile je Song: Interpret - Titel. Rechtsklick auf einen Abend macht daraus eine Playlist.
 - **Regler:** Doppelklick setzt auf den Standardwert.
 - **Beenden:** Läuft noch Musik, fragt Djing nach. Solange ein Deck spielt, geht der PC nicht in den Ruhezustand.
 - **Nach einem Absturz oder Stromausfall:** Beim nächsten Start liegen die Tracks pausiert an der alten Stelle.

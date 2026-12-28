@@ -261,6 +261,49 @@ static void checkInteraction (AppContext& app, MainComponent& main, juce::String
     }
     table->getParentComponent()->mouseExit (mouseAt (*table, p, p));
 
+    // Historie und Playlist: links anklicken, umsortieren, wieder zurück
+    {
+        const auto now = juce::Time::currentTimeMillis();
+        std::vector<std::int64_t> played;
+        for (int d : { 2, 3 })
+            if (const auto t = app.loader.getTrack (d))
+            {
+                app.library.played (*t, d, now - (4 - d) * 240000);
+                played.push_back (t->libraryId);
+            }
+        const auto list = app.library.createPlaylist ("Gig Samstag");
+        app.library.addToPlaylist (list, played);
+        app.library.sendSynchronousChangeMessage();
+        auto* side = findChild<juce::ListBox> (main, [] (juce::ListBox& l) { return dynamic_cast<juce::ListBoxModel*> (&l) != nullptr; });
+        auto* exporter = findChild<juce::TextButton> (main, [] (juce::TextButton& b) { return b.getButtonText().startsWith ("Als TXT"); });
+        expect (side != nullptr && exporter != nullptr && ! exporter->isVisible() && app.library.getSessions().size() == 1, "Historie fehlt");
+        if (side != nullptr && exporter != nullptr)
+        {
+            auto* entries = dynamic_cast<juce::ListBoxModel*> (side);
+            const auto click = [&] (int row) { entries->listBoxItemClicked (row, mouseAt (*side, p, p)); };
+            click (entries->getNumRows() - 1);
+            expect (model->getNumRows() == (int) played.size() && exporter->isVisible(), "Historie zeigt nicht die gespielten Tracks");
+            expect (model->getCellTooltip (0, (int) MusicLibrary::Column::lastPlayed).length() == 5, "Uhrzeit in der Historie");
+            savePng (main, app.settings.getFile().getSiblingFile ("ui-historie.png"));
+            click (3);                                      // alphabetisch die erste Playlist
+            expect (model->getNumRows() == (int) played.size() && exporter->isVisible(), "Playlist zeigt nicht ihre Tracks");
+            auto* panel = dynamic_cast<juce::DragAndDropTarget*> (table->getParentComponent());
+            const juce::DragAndDropTarget::SourceDetails inside ("tracks:" + juce::String (played.back()), table->getViewport(), table->getPosition() + juce::Point<int> (60, 26));
+            expect (panel != nullptr && panel->isInterestedInDragSource (inside), "Playlist nimmt das Umsortieren nicht an");
+            if (panel != nullptr)
+            {
+                panel->itemDragMove (inside);
+                savePng (main, app.settings.getFile().getSiblingFile ("ui-playlist.png"));
+                panel->itemDropped (inside);
+                expect (app.library.query (MusicLibrary::View::playlist, list, {}, (MusicLibrary::Column) 0, true).front() == played.back(), "Umsortieren wirkt nicht");
+            }
+            click (0);
+            expect (model->getNumRows() == all && ! exporter->isVisible(), "Zurueck zu allen Tracks");
+        }
+        app.library.deletePlaylist (list);
+        app.library.sendSynchronousChangeMessage();
+    }
+
     juce::SparseSet<int> rows;
     for (int i = 0; i < all; ++i)
         if (model->getCellTooltip (i, (int) MusicLibrary::Column::title) == track->file.getFullPathName())

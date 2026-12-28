@@ -33,6 +33,7 @@ struct TrackStore
     virtual ~TrackStore() = default;
     virtual StoredTrack lookup (const juce::File&) = 0;
     virtual void save (const Track&) = 0;
-    virtual void played (const Track&, int deck) = 0;
+    /** Der Track lief wirklich für das Publikum. startedAt: ab wann er zu hören war (ms seit 1970). */
+    virtual void played (const Track&, int deck, std::int64_t startedAt) = 0;
 };
 }

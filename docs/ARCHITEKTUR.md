@@ -135,6 +135,11 @@ Abgleich der Musikordner: Windows liefert Größe und Datum bereits mit der Verz
 der Datenbank und öffnet nur Dateien, die neu sind oder abweichen. Ordner werden parallel gelesen, Tags mit vier Threads, die Analyse mit bis zu vier
 Hintergrund-Threads. Verschobene Dateien erkennt ein Fingerabdruck aus Größe und 64 KB Inhalt. Das USN-Journal wäre noch schneller, braucht aber Administratorrechte.
 
+## Historie
+
+`TrackLoader` fragt fünfmal je Sekunde `audienceLevel` ab (Fader mal Crossfader, dieselbe Rechnung wie die Titelanzeige). `PlayedDetector` summiert die hörbare Zeit; nach einer Minute Stille beginnt er neu, damit ein kurzes Versehen den Beginn nicht verfälscht.
+Tabelle `sessions` (Datenbank-Version 6): ein Abend, angelegt mit dem ersten gespielten Song. `tracks.last_played` steht getrennt, damit *Zuletzt* das Löschen alter Abende übersteht.
+
 ## Stabilität
 
 - **SessionGuard** schreibt alle zwei Sekunden `sitzung.json` (Decks, Positionen) und löscht sie beim sauberen Beenden. Liegt sie beim Start noch da, werden die Tracks pausiert geladen. Bei einem Absturz entsteht ein Minidump, die letzten fünf bleiben.

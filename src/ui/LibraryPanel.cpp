@@ -34,13 +34,18 @@ struct LibraryPanel::Sidebar : juce::ListBox, juce::ListBoxModel, juce::DragAndD
     void rebuild()
     {
         const auto missing = owner.library.query (View::missing, 0, {}, (Column) 0, true).size();
-        entries = { { "Alle Tracks", View::all }, { "Favoriten", View::favorites }, { "Historie", View::history } };
+        entries = { { "Alle Tracks", View::all }, { "Favoriten", View::favorites } };
         if (missing > 0)
             entries.push_back ({ "Fehlende Dateien (" + juce::String (missing) + ")", View::missing });
         entries.push_back ({ "PLAYLISTS", View::all, 0, Row::title });
         for (auto& p : owner.library.getPlaylists())
             entries.push_back ({ p.name, View::playlist, p.id });
         entries.push_back ({ "+ Neue Playlist", View::all, 0, Row::add });
+        entries.push_back ({ "HISTORIE", View::all, 0, Row::title });
+        for (auto& s : owner.library.getSessions())
+            entries.push_back ({ s.name() + "  (" + juce::String (s.tracks) + ")", View::history, s.id });
+        if (owner.library.getSessions().empty())
+            entries.push_back ({ "Noch nichts gespielt", View::all, 0, Row::title });
         updateContent();
         repaint();
     }
@@ -71,9 +76,32 @@ struct LibraryPanel::Sidebar : juce::ListBox, juce::ListBoxModel, juce::DragAndD
         if (r.kind == Row::title)
             return;
         owner.show (r.view, r.playlist);
+        if (e.mods.isPopupMenu() && r.view == View::history)
+        {
+            juce::PopupMenu m;
+            m.addItem ("Als Textdatei speichern ...", [this, r] { owner.exportText (r.view, r.playlist, owner.listName()); });
+            m.addItem (T8 ("Als Playlist übernehmen ..."), [this, r]
+            {
+                owner.askName ("Neue Playlist", owner.listName(), [this, r] (juce::String n) { owner.library.addToPlaylist (owner.library.createPlaylist (n), owner.library.query (r.view, r.playlist, {}, (Column) 0, true)); });
+            });
+            m.addSeparator();
+            m.addItem (T8 ("Abend löschen ..."), [this, r]
+            {
+                const auto o = juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::QuestionIcon).withTitle (T8 ("Abend löschen"))
+                    .withMessage (T8 ("Historie vom ") + owner.listName() + T8 (" löschen? Die Tracks bleiben in der Bibliothek.")).withButton (T8 ("Löschen"), 1).withButton ("Abbrechen", 0).withAssociatedComponent (&owner);
+                juce::AlertWindow::showAsync (o, [safe = SafePointer<LibraryPanel> (&owner), id = r.playlist] (int ok)
+                {
+                    if (ok != 1 || safe == nullptr) return;
+                    safe->show (View::all);
+                    safe->library.deleteSession (id);
+                });
+            });
+            m.showMenuAsync ({});
+        }
         if (e.mods.isPopupMenu() && r.view == View::playlist)
         {
             juce::PopupMenu m;
+            m.addItem ("Als Textdatei speichern ...", [this, r] { owner.exportText (r.view, r.playlist, r.text); });
             m.addItem ("Umbenennen ...", [this, r] { owner.askName ("Playlist umbenennen", r.text, [this, r] (juce::String n) { owner.library.renamePlaylist (r.playlist, n); }); });
             m.addItem (T8 ("Playlist löschen"), [this, r]
             {
@@ -132,6 +160,10 @@ LibraryPanel::LibraryPanel (ControlRegistry& r, AudioServices& a, SettingsManage
     search.onReturnKey = [this] { if (! rows.empty()) { table.selectRow (0); table.grabKeyboardFocus(); } };
     importButton.onClick = [this] { showImportMenu(); };
     importButton.setWantsKeyboardFocus (false);
+    exportButton.onClick = [this] { exportText (view, playlist, listName()); };
+    exportButton.setWantsKeyboardFocus (false);
+    exportButton.setTooltip ("Speichert diese Liste als Textdatei: Interpret - Titel");
+    addChildComponent (exportButton);
     status.setFont (uiFont (12.0f));
     status.setColour (juce::Label::textColourId, colours::dimText);
     status.setMinimumHorizontalScale (1.0f);
@@ -221,6 +253,8 @@ void LibraryPanel::refresh()
 {
     const auto selected = selection();
     rows = library.query (view, playlist, search.getText(), (Column) table.getHeader().getSortColumnId(), table.getHeader().isSortedForwards());
+    playTimes.clear();
+    if (view == View::history) playTimes = library.getPlayTimes (playlist);
     updating = true;
     table.updateContent();
     juce::SparseSet<int> set;
@@ -246,7 +280,8 @@ void LibraryPanel::refresh()
 
 void LibraryPanel::show (View v, std::int64_t id)
 {
-    if (v == view && id == playlist)
+    // Ein weiterer Klick auf dieselbe Liste stellt ihre eigene Reihenfolge wieder her.
+    if (v == view && id == playlist && ! ((v == View::history || v == View::playlist) && table.getHeader().getSortColumnId() != 0))
         return;
     view = v;
     playlist = id;
@@ -256,7 +291,58 @@ void LibraryPanel::show (View v, std::int64_t id)
     table.getHeader().setSortColumnId (ordered ? 0 : sortColumn, sortForwards);
     updating = false;
     table.deselectAllRows();
+    exportButton.setVisible (ordered);
+    resized();
     refresh();
+}
+
+juce::String LibraryPanel::listName() const
+{
+    for (auto& s : library.getSessions())
+        if (view == View::history && s.id == playlist) return s.name();
+    for (auto& p : library.getPlaylists())
+        if (view == View::playlist && p.id == playlist) return p.name;
+    return {};
+}
+
+void LibraryPanel::exportText (View v, std::int64_t id, const juce::String& name)
+{
+    auto file = name;
+    if (v == View::history)
+        for (auto& s : library.getSessions())
+            if (s.id == id) file = "Gespielt " + juce::Time (s.startedAt).formatted ("%Y-%m-%d %H-%M");
+    const auto text = library.toText (library.query (v, id, {}, (Column) 0, true));
+    chooser = std::make_unique<juce::FileChooser> ("Liste als Text speichern", juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
+                                                       .getChildFile (juce::File::createLegalFileName (file) + ".txt"), "*.txt");
+    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting, [this, text] (const juce::FileChooser& c)
+    {
+        const auto target = c.getResult();
+        if (target == juce::File()) return;
+        // Mit Kennung am Anfang, damit jedes Programm die Umlaute richtig liest.
+        const bool ok = target.replaceWithText (juce::String::charToString ((juce::juce_wchar) 0xfeff) + text, false, false, nullptr);
+        if (library.onMessage) library.onMessage ((ok ? juce::String ("Gespeichert: ") : T8 ("Speichern nicht möglich: ")) + target.getFullPathName());
+    });
+}
+
+bool LibraryPanel::isInterestedInDragSource (const SourceDetails& d)
+{
+    // Umsortieren nur in der eigenen Reihenfolge der vollständigen Playlist.
+    return view == View::playlist && table.getHeader().getSortColumnId() == 0 && search.isEmpty() && d.description.toString().startsWith ("tracks:")
+           && d.sourceComponent != nullptr && table.isParentOf (d.sourceComponent.get());
+}
+
+void LibraryPanel::itemDragMove (const SourceDetails& d)
+{
+    const auto p = table.getLocalPoint (this, d.localPosition);
+    setInsertRow (table.getLocalBounds().contains (p) ? table.getInsertionIndexForPosition (p.x, p.y) : -1);
+}
+
+void LibraryPanel::itemDropped (const SourceDetails& d)
+{
+    itemDragMove (d);
+    if (const int row = insertRow; row >= 0)
+        library.moveInPlaylist (playlist, idsFrom (d.description), row);
+    setInsertRow (-1);
 }
 
 void LibraryPanel::sortOrderChanged (int column, bool forwards)
@@ -308,6 +394,11 @@ void LibraryPanel::resized()
     search.setBounds (top.removeFromRight (juce::jmin (260, top.getWidth() / 2)));
     top.removeFromRight (6);
     importButton.setBounds (top.removeFromLeft (juce::jmin (110, top.getWidth())));
+    if (exportButton.isVisible())
+    {
+        top.removeFromLeft (4);
+        exportButton.setBounds (top.removeFromLeft (juce::jmin (84, top.getWidth())));
+    }
     status.setBounds (top);
     area.removeFromTop (4);
     auto left = area.removeFromLeft (juce::jlimit (120, 190, area.getWidth() / 6));
@@ -336,13 +427,19 @@ void LibraryPanel::paint (juce::Graphics& g)
 
 void LibraryPanel::paintOverChildren (juce::Graphics& g)
 {
+    if (insertRow >= 0)
+    {
+        const auto last = table.getRowPosition (juce::jmax (0, juce::jmin (insertRow, (int) rows.size()) - 1), true);
+        g.setColour (colours::accent);
+        g.fillRect (table.getX(), table.getY() + juce::jlimit (24, table.getHeight() - 2, insertRow == 0 ? last.getY() : last.getBottom()) - 1, table.getWidth(), 3);
+    }
     if (! rows.empty())
         return;
     const auto text = search.getText().isNotEmpty() ? T8 ("Keine Treffer")
                     : library.isImporting()         ? T8 ("Import läuft ...")
                     : view == View::all             ? T8 ("Die Bibliothek ist leer. Musikdateien oder Ordner hierher ziehen oder oben auf \"Importieren\" klicken.")
                     : view == View::playlist        ? T8 ("Leere Playlist. Tracks aus \"Alle Tracks\" links auf den Namen ziehen.")
-                    : view == View::history         ? T8 ("Noch nichts gespielt. Tracks erscheinen hier nach 30 Sekunden Spielzeit.")
+                    : view == View::history         ? T8 ("Dieser Abend ist leer.")
                     : view == View::favorites       ? T8 ("Noch keine Favoriten. In der ersten Spalte anklicken.")
                                                     : T8 ("Keine fehlenden Dateien");
     drawEmptyHint (g, table.getBounds().withTrimmedTop (24), text);
@@ -380,7 +477,9 @@ juce::String LibraryPanel::cellText (const LibraryTrack& t, Column c) const
             return v.automatic ? T8 ("Video über den Dateinamen gefunden") : v.count == 1 ? T8 ("Video fest zugeordnet") : v.count > 1 ? juce::String (v.count) + " Videos fest zugeordnet"
                  : library.getVideos (t.stored.id).has_value() ? juce::String ("Bewusst ohne Video") : juce::String();
         }
-        case Column::lastPlayed: return date (t.lastPlayed);
+        case Column::lastPlayed:
+            if (const auto it = playTimes.find (t.stored.id); it != playTimes.end()) return juce::Time (it->second).formatted ("%H:%M");
+            return date (t.lastPlayed);
     }
     return {};
 }
@@ -543,7 +642,8 @@ void LibraryPanel::deleteKeyPressed (int)
     const auto ids = selection();
     if (ids.empty())
         return;
-    if (view == View::playlist) library.removeFromPlaylist (playlist, ids);
+    if (view == View::playlist)      library.removeFromPlaylist (playlist, ids);
+    else if (view == View::history)  library.removeFromSession (playlist, ids);
     else                        confirmRemove (ids);
 }
 
@@ -604,6 +704,8 @@ void LibraryPanel::showTrackMenu()
     m.addSubMenu ("Zu Playlist", lists);
     if (view == View::playlist)
         m.addItem ("Aus dieser Playlist entfernen", [this, ids] { library.removeFromPlaylist (playlist, ids); });
+    if (view == View::history)
+        m.addItem ("Aus der Historie entfernen", [this, ids] { library.removeFromSession (playlist, ids); });
     m.addSeparator();
     m.addItem ("Videos ...", ids.size() == 1, false, [this, id] { showSongVideoEditor (audio, id, this); });
     m.addItem ("Licht ...", ids.size() == 1, false, [this, id] { showSongLightEditor (audio, id, this); });

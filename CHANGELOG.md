@@ -5,6 +5,9 @@ Jede Version braucht hier einen Abschnitt. Sein Text erscheint im Release auf Gi
 ## 1.5.0
 
 **Neu**
+- Historie je Abend statt je Tag: Jeder Programmstart beginnt eine neue Liste. Nur wirklich gespielte Songs zählen, Vorhören nicht. Djing behält sie 60 Tage
+- Historie und Playlists als Textdatei speichern, eine Zeile je Song: Interpret - Titel
+- Playlists: Reihenfolge per Ziehen ändern, einen Abend als Playlist übernehmen
 - Traktor Kontrol S4 MK3 ohne Traktor nutzbar: Decks A bis D, Mixer, Effekte, Pads mit vier Modi, Drehgeber, Jogwheels, LEDs und Pegel. Noch nicht von Hand am Gerät geprüft; Motoren und Displays bleiben aus
 - Hot Cues lassen sich auch per Controller löschen
 - Licht nach Sound: Effekte folgen wahlweise dem Takt oder der Lautstärke von Bass, Mitten, Höhen oder Gesamtmix. Bass, Mitten und Höhen reagieren auf einzelne Schläge und passen sich dem Song an. Vier fertige Effekte: Bass-Puls, Pegelanzeige, Höhen-Blitzen, Bass-Farbe
@@ -20,6 +23,7 @@ Jede Version braucht hier einen Abschnitt. Sein Text erscheint im Release auf Gi
 - Seite *Verbindung*: Bei sACN gibt es keine Node-Suche mehr, sie wird dort nicht gebraucht
 
 **Geändert**
+- *Gespielt* und *Zuletzt* zählen nur noch Songs, die im Master zu hören waren
 - CUE halten spielt immer, auch wenn der Druck den Cue-Punkt gerade erst gesetzt hat
 - Behoben: Per Tastatur oder Controller gehaltene Tasten (CUE, Hot Cues, Loop Roll, Pitch Bend) wurden sofort wieder losgelassen
 - Laden per Controller auf ein laufendes Deck ist gesperrt

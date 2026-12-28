@@ -121,6 +121,33 @@ struct NowPlayingTests : juce::UnitTest
             expectEquals (run (5), other, "Freigabe von Hand");
         }
 
+        beginTest ("Gespielt oder nur vorgehoert");
+        {
+            PlayedDetector p;
+            std::int64_t clock = 0;
+            const auto run = [&] (bool audible, double seconds) { bool hit = false; for (int i = 0; i < juce::roundToInt (seconds * 5.0); ++i) hit = p.update (audible, 0.2, 30.0, clock += 200) || hit; return hit; };
+            expect (! run (false, 600.0), "Vorhoeren zaehlt nicht");
+            expect (! run (true, 5.0));                     // Fader kurz offen
+            run (false, 120.0);
+            const auto begin = clock;
+            expect (! run (true, 29.0), "alter Rest zaehlt mit");
+            run (false, 2.0);
+            expect (run (true, 2.0));
+            expect (p.getStart() == begin + 200, "Uhrzeit des echten Einsatzes");
+            expect (! run (true, 300.0), "nur einmal");
+
+            ControlRegistry r;
+            registerAllControls (r);
+            AudioEngine engine (r);
+            r.get ("mixer.crossfader.curve").set (0.5);
+            for (int d = 0; d < AudioEngine::numDecks; ++d) { r.get (channelId (d, "fader")).set (0.0); r.get (channelId (d, "xfader")).set (d % 2 == 0 ? 0.0 : 2.0); }
+            expect (audienceLevel (r, engine, 0) < 0.01);
+            r.get (channelId (0, "fader")).set (1.0);
+            r.get (channelId (1, "fader")).set (1.0);
+            r.get ("mixer.crossfader").set (r.get ("mixer.crossfader").spec.min);
+            expect (audienceLevel (r, engine, 0) > 0.9 && audienceLevel (r, engine, 1) < 0.01, "Crossfader");
+        }
+
         const auto dir = juce::File::createTempFile (juce::String::fromUTF8 ("djing #anzeige ä"));
         dir.createDirectory();
         const MediaFoundationScope mf;

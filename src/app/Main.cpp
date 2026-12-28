@@ -90,6 +90,7 @@ public:
             context->loader.load (i, context->startTracks[i]);
         if (session->wasInterrupted())
         {
+            context->library.continueSession();
             // Etwas später, damit Meldungen beim Start den Hinweis nicht verdecken.
             const auto text = context->startTracks.isEmpty() && session->restoreDecks() ? T8 ("Djing wurde unerwartet beendet. Die Tracks liegen wieder an der alten Stelle, PLAY startet sie.")
                                                                          : T8 ("Djing wurde beim letzten Mal unerwartet beendet.");

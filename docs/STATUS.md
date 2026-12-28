@@ -49,6 +49,16 @@ Punkte ziehen, Zwischenpunkt per Doppelklick, Überblendungen und Schrittgrenzen
 
 Djing findet Einsatz, Tempo und Schnitte selbst, dazu eine Ansicht zum Prüfen und Verschieben. Getestet mit künstlicher Musik (Vorspann, 1,66 % anderes Tempo, zusätzliche Szene, Rauschen, falsches Lied, Stille) und mit einem echten Musikvideo (Falco, Jeanny): In zwei Albumfassungen zu 100 % gefunden, Tempo 1,66 % langsamer als die CD, zwei kleine Schnitte; ein anderes Lied wurde abgelehnt. **Nicht geprüft:** weitere echte Videos, Schnitte mit großen Sprüngen bei hochauflösendem Material.
 
+## Historie je Abend, Export, Playlist-Reihenfolge (1.5.0)
+
+Automatisch getestet: Unterscheidung von Vorhören und Spielen, ein Abend je Start, Fortsetzen nach einem Absturz, Löschen nach 60 Tagen, Text für den Export, Umsortieren, Umstellung älterer Datenbanken, Anzeige in der Oberfläche. **Nicht von Hand bestätigt:** ein echter Abend, der Speicherdialog, Ziehen in der Playlist mit der Maus.
+
+Grenzen:
+- Bei External Mixing kennt Djing die Fader des Mischpults nicht. Dort zählt ein Song nach 90 Sekunden Laufzeit, auch beim Vorhören.
+- Wer mit offenem Fader über den Master vorhört, erzeugt ebenfalls Einträge.
+- Einträge von vor 1.5.0 stammen aus der alten Zählung (30 Sekunden Laufzeit, auch Vorhören).
+- Wird ein Song aus der Bibliothek entfernt, verschwindet er auch aus der Historie.
+
 ## Decktasten, Lupe, Wellenfarben (1.5.0)
 
 Q W E R und A S D F für Cue, Play, Takt vor und zurück; Lupe in den Spalten Titel und Interpret; Farben der Wellenformen nach Deck, Lautstärke oder Frequenzen (`ui.wave.colours`). Tasten änderbar unter *Einstellungen → Tastatur* (`KeyMap`, gespeichert als `keys.<Control-ID>`). Automatisch getestet. CUE halten per Tastatur ist vom Benutzer bestätigt. **Nicht von Hand bestätigt:** Halten von CUE, Hot Cues, Loop Roll und Pitch Bend am S4 MK3.

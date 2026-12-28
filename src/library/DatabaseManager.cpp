@@ -138,6 +138,32 @@ void DatabaseManager::migrate()
                 song_offset REAL NOT NULL, speed REAL NOT NULL, cuts TEXT NOT NULL, fit INTEGER NOT NULL, PRIMARY KEY (track_id, path));
             PRAGMA user_version = 5;)");
     }
+    if (version < 6)
+    {
+        // sessions: ein Abend, vom Einschalten bis zum Beenden. Alte Einträge werden nach Pausen von mehr als sechs Stunden getrennt.
+        Transaction t (*this);
+        execute (R"(
+            CREATE TABLE sessions (id INTEGER PRIMARY KEY, started_at INTEGER NOT NULL);
+            ALTER TABLE history ADD COLUMN session_id INTEGER NOT NULL DEFAULT 0;
+            CREATE INDEX history_session ON history (session_id);
+            ALTER TABLE tracks ADD COLUMN last_played INTEGER NOT NULL DEFAULT 0;
+            UPDATE tracks SET last_played = COALESCE ((SELECT MAX (h.played_at) FROM history h WHERE h.track_id = tracks.id), 0);)");
+        std::vector<std::pair<std::int64_t, std::int64_t>> old;
+        for (Statement s (*this, "SELECT id, played_at FROM history ORDER BY played_at, id"); s.step();)
+            old.push_back ({ s.getInt (0), s.getInt (1) });
+        std::int64_t session = 0, last = 0;
+        for (auto& [id, time] : old)
+        {
+            if (session == 0 || time - last > 6 * 3600 * 1000)
+            {
+                Statement (*this, "INSERT INTO sessions (started_at) VALUES (?)").bind (time).run();
+                session = lastInsertId();
+            }
+            last = time;
+            Statement (*this, "UPDATE history SET session_id = ? WHERE id = ?").bind (session).bind (id).run();
+        }
+        execute ("PRAGMA user_version = 6");
+    }
 }
 
 void DatabaseManager::fail (const char* what) const

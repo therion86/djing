@@ -6,8 +6,9 @@
 
 namespace dj
 {
-/** Musikbibliothek: Suche, Listen, Playlists. Zeilen lassen sich auf Decks und Playlists ziehen. */
-class LibraryPanel : public juce::Component, public juce::FileDragAndDropTarget, private juce::TableListBoxModel, private juce::ChangeListener, private juce::Timer
+/** Musikbibliothek: Suche, Listen, Playlists, Historie je Abend. Zeilen lassen sich auf Decks und Playlists ziehen,
+    in einer Playlist auch umsortieren. */
+class LibraryPanel : public juce::Component, public juce::FileDragAndDropTarget, public juce::DragAndDropTarget, private juce::TableListBoxModel, private juce::ChangeListener, private juce::Timer
 {
 public:
     LibraryPanel (ControlRegistry&, AudioServices&, SettingsManager&);
@@ -26,6 +27,10 @@ public:
     void fileDragMove (const juce::StringArray&, int x, int y) override;
     void fileDragExit (const juce::StringArray&) override { setDropRow (-1); }
     void filesDropped (const juce::StringArray&, int, int) override;
+    bool isInterestedInDragSource (const SourceDetails&) override;
+    void itemDragMove (const SourceDetails&) override;
+    void itemDragExit (const SourceDetails&) override { setInsertRow (-1); }
+    void itemDropped (const SourceDetails&) override;
 
 private:
     using View = MusicLibrary::View;
@@ -47,6 +52,10 @@ private:
     void timerCallback() override { stopTimer(); refresh(); }
 
     juce::String cellText (const LibraryTrack&, MusicLibrary::Column) const;
+    void setInsertRow (int row) { if (std::exchange (insertRow, row) != row) repaint(); }
+    /** Speichert eine Playlist oder einen Abend als Text, eine Zeile je Track. */
+    void exportText (View, std::int64_t listId, const juce::String& name);
+    juce::String listName() const;
     void setDropRow (int row) { if (std::exchange (dropRow, row) != row) table.repaint(); }
     /** Steht die Maus auf der Lupe am rechten Rand von Titel oder Interpret? */
     bool isOnLens (int row, int column, const juce::MouseEvent&) const;
@@ -73,7 +82,8 @@ private:
     bool sortForwards = true, updating = false;
     Ids rows;
     juce::TextEditor search;
-    juce::TextButton importButton { "Importieren ..." };
+    juce::TextButton importButton { "Importieren ..." }, exportButton { "Als TXT ..." };
+    std::unordered_map<std::int64_t, std::int64_t> playTimes;   // Uhrzeiten des gezeigten Abends
     juce::Label status;
     juce::TableListBox table { {}, this };
     std::unique_ptr<Sidebar> sidebar;
@@ -83,6 +93,7 @@ private:
     std::unique_ptr<juce::FileChooser> chooser;
     double scrollPosition = 0.0;
     int dropRow = -1;                   // Zeile, der gezogene Videos zugeordnet würden
+    int insertRow = -1;                 // Stelle in der Playlist, an die gezogene Tracks kämen
     int hoverRow = -1, hoverColumn = 0;
     bool hoverLens = false;
     std::vector<ControlRegistry::Subscription> subscriptions;
