@@ -66,7 +66,7 @@ Grenzen:
 | Testdateien MP3 (ID3 2.2, 2.3, 2.4, nur ID3v1, ohne Tags), M4A, FLAC, WAV, AIFF, OGG, WMA | geschrieben, Ton Sample für Sample gleich |
 | Kopien von 119 echten Songs, fast nur MP3 | alle geschrieben; Cover, Kommentare und übrige Felder laut ffprobe unverändert |
 | Beschädigte Tags, schreibgeschützte Datei | abgelehnt, Datei unverändert |
-| Dialog mit F2, bis in Datei und geladenes Deck; Haken und Nummer | automatisch bestanden |
+| Ändern in der Zelle und Dialog mit F2, bis in Datei und geladenes Deck; Haken und Nummer | automatisch bestanden |
 
 **Nicht geprüft:** ob Traktor seine eigenen Daten in geänderten Dateien weiter findet (die Felder bleiben erhalten), rohe AAC-Dateien (`.aac`).
 

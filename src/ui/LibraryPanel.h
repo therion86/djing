@@ -8,7 +8,7 @@ namespace dj
 {
 /** Musikbibliothek: Suche, Listen, Playlists, Historie je Abend. Zeilen lassen sich auf Decks und Playlists ziehen,
     in einer Playlist auch umsortieren. */
-class LibraryPanel : public juce::Component, public juce::FileDragAndDropTarget, public juce::DragAndDropTarget, private juce::TableListBoxModel, private juce::ChangeListener, private juce::Timer
+class LibraryPanel : public juce::Component, public juce::FileDragAndDropTarget, public juce::DragAndDropTarget, private juce::TableListBoxModel, public juce::KeyListener, private juce::ChangeListener, private juce::Timer
 {
 public:
     LibraryPanel (ControlRegistry&, AudioServices&, SettingsManager&);
@@ -17,11 +17,15 @@ public:
     /** Lädt den gewählten Song. Ein laufendes Deck bleibt, wie es ist. */
     void loadSelected (int deck);
     void refresh();
+    /** Bekommt belegte Tasten vor der Liste, sonst nähme deren "Alles auswählen" Strg+A weg. true = verbraucht. */
+    std::function<bool (const juce::KeyPress&)> onKey;
 
     void paint (juce::Graphics&) override;
     void paintOverChildren (juce::Graphics&) override;
     void resized() override;
     void mouseMove (const juce::MouseEvent&) override;
+    void mouseDown (const juce::MouseEvent& e) override { if (e.eventComponent != this) finishEdit (true); }
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override { finishEdit (true); }
     void mouseExit (const juce::MouseEvent&) override { setHover (-1, 0, false); }
     bool keyPressed (const juce::KeyPress&) override;
     bool isInterestedInFileDrag (const juce::StringArray&) override { return true; }
@@ -38,6 +42,7 @@ private:
     using Ids = std::vector<std::int64_t>;
     struct Sidebar;
 
+    bool keyPressed (const juce::KeyPress& k, juce::Component*) override { return k == juce::KeyPress ('a', juce::ModifierKeys::ctrlModifier, 0) && onKey != nullptr && onKey (k); }
     int getNumRows() override { return (int) rows.size(); }
     void paintRowBackground (juce::Graphics&, int row, int w, int h, bool selected) override;
     void paintCell (juce::Graphics&, int row, int column, int w, int h, bool selected) override;
@@ -67,11 +72,15 @@ private:
     void loadToFreeDeck (int row);
     void load (int deck, std::int64_t id);
     Ids selection() const;
-    void showTrackMenu();
+    void showTrackMenu (int column);
     void showImportMenu();
     void chooseFolder (const juce::String& title, std::function<void (juce::File)>);
     void editNotes (std::int64_t);
     void editTags (std::int64_t);
+    /** Titel, Interpret, Album oder Genre direkt in der Zelle ändern. Eingabe oder ein Klick daneben speichert, Esc verwirft. */
+    void editCell (std::int64_t id, int column);
+    void finishEdit (bool save);
+    void placeEditor();
     void askName (const juce::String& title, const juce::String& current, std::function<void (juce::String)>);
     void confirmRemove (Ids);
 
@@ -91,6 +100,9 @@ private:
     juce::Label status;
     juce::TableListBox table { {}, this };
     std::unique_ptr<Sidebar> sidebar;
+    std::unique_ptr<juce::TextEditor> cellEditor;
+    std::int64_t editedId = 0;
+    int editedColumn = 0;
     juce::Image cover;
     std::int64_t coverId = 0;
     juce::Rectangle<int> coverArea;

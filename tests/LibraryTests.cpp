@@ -166,9 +166,13 @@ struct LibraryTests : juce::UnitTest
         expect (waitFor ([&] { return loader.getTrack (0) != nullptr && loader.getTrack (0)->isComplete() && ! loader.isLoading (0); }));
         loader.getTrack (0)->meta.hotCues[1] = 3.5;
         loader.getTrack (0)->meta.changed();
-        wanted.title = "Vom Deck";
-        lib.writeTags (id, wanted);
-        expect (waitFor ([&] { return message.isNotEmpty(); }), "Zeitlimit");
+        // Zwei Änderungen direkt nacheinander heben sich nicht auf.
+        tagfile::Changes first, second;
+        first[tagfile::title] = "Vom Deck";
+        second[tagfile::genre] = "Techno";
+        lib.writeTags (id, first);
+        lib.writeTags (id, second);
+        expect (waitFor ([&] { return lib.find (id)->genre == "Techno"; }), "Zeitlimit");
         expect (lib.find (id)->stored.title == "Vom Deck" && loader.getTrack (0)->title == "Vom Deck" && Metadata::read (locked).title == "Vom Deck", message);
         expect (waitFor ([&] { return juce::exactlyEqual (lib.find (id)->stored.hotCues[1], 3.5); }), "Hot Cue bleibt");
         expect (lib.addFolder (locked.getParentDirectory()).wasOk());

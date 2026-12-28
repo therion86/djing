@@ -149,6 +149,19 @@ struct LibraryPanel::Sidebar : juce::ListBox, juce::ListBoxModel, juce::DragAndD
     int dropRow = -1;
 };
 
+/** Feld der Musikdatei zu einer Spalte, -1 = dort nicht änderbar. */
+static int tagField (int column)
+{
+    switch ((Column) column)
+    {
+        case Column::title:  return tagfile::title;
+        case Column::artist: return tagfile::artist;
+        case Column::album:  return tagfile::album;
+        case Column::genre:  return tagfile::genre;
+        default:             return -1;
+    }
+}
+
 static constexpr int lensWidth = 24;        // Klickfläche der Lupe in Titel und Interpret
 
 //==============================================================================
@@ -219,6 +232,7 @@ LibraryPanel::LibraryPanel (ControlRegistry& r, AudioServices& a, SettingsManage
     table.setHeaderHeight (24);
     table.setRowHeight (24);
     table.setMultipleSelectionEnabled (true);
+    table.addKeyListener (this);
     table.addMouseListener (this, true);
     sidebar = std::make_unique<Sidebar> (*this);
     for (auto* c : std::initializer_list<juce::Component*> { &search, &importButton, &status, &table, sidebar.get() })
@@ -244,6 +258,7 @@ LibraryPanel::LibraryPanel (ControlRegistry& r, AudioServices& a, SettingsManage
 
 LibraryPanel::~LibraryPanel()
 {
+    table.removeKeyListener (this);
     table.removeMouseListener (this);
     library.removeChangeListener (this);
     settings.set ("library.columns", table.getHeader().toString());
@@ -278,6 +293,7 @@ void LibraryPanel::refresh()
     updating = false;
     table.repaint();
     sidebar->rebuild();
+    placeEditor();
 
     auto text = juce::String (rows.size()) + (rows.size() == 1 ? " Track" : " Tracks");
     if (library.isImporting())
@@ -420,6 +436,7 @@ void LibraryPanel::resized()
     sidebar->setBounds (left);
     area.removeFromLeft (4);
     table.setBounds (area);
+    placeEditor();
 }
 
 void LibraryPanel::paint (juce::Graphics& g)
@@ -661,8 +678,9 @@ void LibraryPanel::loadToFreeDeck (int row)
 
 void LibraryPanel::cellDoubleClicked (int row, int column, const juce::MouseEvent& e)
 {
-    if (column != (int) Column::favorite && ! isOnLens (row, column, e))     // ein Doppelklick auf die Lupe lädt nichts
-        loadToFreeDeck (row);
+    // Lädt bewusst nichts auf ein Deck. Der erste Klick auf die Lupe sucht schon.
+    if (tagField (column) >= 0 && row >= 0 && row < (int) rows.size() && ! isOnLens (row, column, e))
+        editCell (rows[(size_t) row], column);
 }
 
 void LibraryPanel::cellClicked (int row, int column, const juce::MouseEvent& e)
@@ -670,7 +688,7 @@ void LibraryPanel::cellClicked (int row, int column, const juce::MouseEvent& e)
     if (row >= (int) rows.size())
         return;
     if (e.mods.isPopupMenu())
-        showTrackMenu();
+        showTrackMenu (column);
     else if (isOnLens (row, column, e))
     {
         search.setText (lensText (row, column), juce::dontSendNotification);
@@ -730,7 +748,7 @@ void LibraryPanel::filesDropped (const juce::StringArray& paths, int x, int y)
     m.showMenuAsync ({});
 }
 
-void LibraryPanel::showTrackMenu()
+void LibraryPanel::showTrackMenu (int column)
 {
     const auto ids = selection();
     auto* first = ids.empty() ? nullptr : library.find (ids.front());
@@ -738,6 +756,11 @@ void LibraryPanel::showTrackMenu()
         return;
     const auto id = ids.front();
     juce::PopupMenu m, lists;
+    if (tagField (column) >= 0 && ids.size() == 1 && first->file().existsAsFile())
+    {
+        m.addItem (table.getHeader().getColumnName (column) + T8 (" ändern"), [this, id, column] { editCell (id, column); });
+        m.addSeparator();
+    }
     for (int d = 0; d < AudioEngine::numDecks; ++d)
         m.addItem ("Auf Deck " + deckLetter (d) + " laden", ids.size() == 1, false, [this, d, id] { load (d, id); });
     m.addSeparator();
@@ -754,7 +777,7 @@ void LibraryPanel::showTrackMenu()
     m.addSeparator();
     m.addItem ("Videos ...", ids.size() == 1, false, [this, id] { showSongVideoEditor (audio, id, this); });
     m.addItem ("Licht ...", ids.size() == 1, false, [this, id] { showSongLightEditor (audio, id, this); });
-    m.addItem (T8 ("Titel, Interpret, Album, Genre ändern ... (F2)"), ids.size() == 1 && first->file().existsAsFile(), false, [this, id] { editTags (id); });
+    m.addItem (T8 ("Alle Angaben ändern ... (F2)"), ids.size() == 1 && first->file().existsAsFile(), false, [this, id] { editTags (id); });
     m.addItem ("Kommentar und Tags ...", ids.size() == 1, false, [this, id] { editNotes (id); });
     m.addItem ("Neu analysieren", [this, ids]
     {
@@ -836,6 +859,65 @@ void LibraryPanel::askName (const juce::String& title, const juce::String& curre
     }), true);
 }
 
+void LibraryPanel::editCell (std::int64_t id, int column)
+{
+    finishEdit (true);
+    auto* t = library.find (id);
+    if (t == nullptr || tagField (column) < 0)
+        return;
+    if (! t->file().existsAsFile())
+    {
+        if (library.onMessage) library.onMessage (T8 ("Datei nicht gefunden: ") + t->path);
+        return;
+    }
+    editedId = id;
+    editedColumn = column;
+    cellEditor = std::make_unique<juce::TextEditor>();
+    cellEditor->setFont (uiFont (14.0f));
+    cellEditor->setText (cellText (*t, (Column) column), juce::dontSendNotification);
+    // Erst nach dem Tastendruck aufräumen: Das Feld darf sich nicht selbst löschen.
+    const auto later = [this] (bool save) { return [this, save] { juce::MessageManager::callAsync ([safe = SafePointer<LibraryPanel> (this), save, which = cellEditor.get()] { if (safe != nullptr && which != nullptr && safe->cellEditor.get() == which) { safe->finishEdit (save); safe->table.grabKeyboardFocus(); } }); }; };
+    cellEditor->onReturnKey = later (true);
+    cellEditor->onEscapeKey = later (false);
+    cellEditor->onFocusLost = [this] { juce::MessageManager::callAsync ([safe = SafePointer<LibraryPanel> (this), which = cellEditor.get()] { if (safe != nullptr && which != nullptr && safe->cellEditor.get() == which && ! which->hasKeyboardFocus (true)) safe->finishEdit (true); }); };
+    addAndMakeVisible (*cellEditor);
+    placeEditor();
+    if (cellEditor == nullptr) return;
+    cellEditor->grabKeyboardFocus();
+    cellEditor->selectAll();
+}
+
+void LibraryPanel::placeEditor()
+{
+    if (cellEditor == nullptr)
+        return;
+    const auto it = std::find (rows.begin(), rows.end(), editedId);
+    const auto cell = it == rows.end() ? juce::Rectangle<int>() : table.getCellPosition (editedColumn, (int) (it - rows.begin()), true)
+                                                                       .getIntersection (table.getLocalBounds().withTrimmedTop (table.getHeaderHeight()));
+    if (cell.getHeight() < 10 || cell.getWidth() < 10)
+        return finishEdit (true);           // Zeile ist nicht mehr zu sehen
+    cellEditor->setBounds (cell + table.getPosition());
+}
+
+void LibraryPanel::finishEdit (bool save)
+{
+    if (cellEditor == nullptr)
+        return;
+    const auto editor = std::move (cellEditor);     // zuerst weg, damit der Fokusverlust nichts doppelt auslöst
+    const auto text = editor->getText().trim();
+    const auto* t = library.find (editedId);
+    if (! save || t == nullptr || text == cellText (*t, (Column) editedColumn))
+        return;
+    if (text.isEmpty() && editedColumn == (int) Column::title)
+    {
+        if (library.onMessage) library.onMessage (T8 ("Ein Titel ist nötig, es wurde nichts geändert."));
+        return;
+    }
+    tagfile::Changes changes;
+    changes[(size_t) tagField (editedColumn)] = text;
+    library.writeTags (editedId, changes);
+}
+
 bool LibraryPanel::keyPressed (const juce::KeyPress& k)
 {
     const auto ids = selection();
@@ -857,15 +939,15 @@ void LibraryPanel::editTags (std::int64_t id)
     w->addTextEditor ("genre", t->genre, "Genre");
     w->addButton ("In Datei speichern", 1, juce::KeyPress (juce::KeyPress::returnKey));
     w->addButton ("Abbrechen", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    w->enterModalState (true, juce::ModalCallbackFunction::create ([w, id, safe = SafePointer<LibraryPanel> (this)] (int ok)
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([w, id, safe = SafePointer<LibraryPanel> (this), before = tagfile::Values { t->stored.title, t->stored.artist, t->album, t->genre }] (int ok)
     {
         if (ok != 1 || safe == nullptr) return;
-        Metadata m;
-        m.title = w->getTextEditorContents ("title").trim();
-        m.artist = w->getTextEditorContents ("artist").trim();
-        m.album = w->getTextEditorContents ("album").trim();
-        m.genre = w->getTextEditorContents ("genre").trim();
-        if (m.title.isNotEmpty()) safe->library.writeTags (id, m);
+        tagfile::Changes changes;
+        static const char* const names[] { "title", "artist", "album", "genre" };
+        for (size_t i = 0; i < changes.size(); ++i)
+            if (const auto text = w->getTextEditorContents (names[i]).trim(); text != before[i]) changes[i] = text;
+        if (changes == tagfile::Changes {}) return;
+        if (! changes[tagfile::title].has_value() || changes[tagfile::title]->isNotEmpty()) safe->library.writeTags (id, changes);
         else if (safe->library.onMessage) safe->library.onMessage (T8 ("Ein Titel ist nötig, es wurde nichts geändert."));
     }), true);
 }

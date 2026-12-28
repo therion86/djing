@@ -8,7 +8,7 @@ Jede Version braucht hier einen Abschnitt. Sein Text erscheint im Release auf Gi
 - Historie je Abend statt je Tag: Jeder Programmstart beginnt eine neue Liste. Nur wirklich gespielte Songs zählen, Vorhören nicht. Djing behält sie 60 Tage
 - Historie und Playlists als Textdatei speichern, eine Zeile je Song: Interpret - Titel
 - Playlists: Reihenfolge per Ziehen ändern, einen Abend als Playlist übernehmen
-- Titel, Interpret, Album und Genre ändern (F2 oder Rechtsklick), gespeichert in der Musikdatei: MP3, M4A, FLAC, WAV, AIFF, OGG, WMA
+- Titel, Interpret, Album und Genre direkt in der Liste ändern (Doppelklick, Rechtsklick oder F2), gespeichert in der Musikdatei: MP3, M4A, FLAC, WAV, AIFF, OGG, WMA
 - Bibliothek: Haken **✓** für heute schon gespielte Songs, Spalte **#** mit der Stelle in Playlist und Historie
 - Tags in WAV und AIFF werden gelesen
 - Traktor Kontrol S4 MK3 ohne Traktor nutzbar: Decks A bis D, Mixer, Effekte, Pads mit vier Modi, Drehgeber, Jogwheels, LEDs und Pegel. Noch nicht von Hand am Gerät geprüft; Motoren und Displays bleiben aus
@@ -16,7 +16,7 @@ Jede Version braucht hier einen Abschnitt. Sein Text erscheint im Release auf Gi
 - Licht nach Sound: Effekte folgen wahlweise dem Takt oder der Lautstärke von Bass, Mitten, Höhen oder Gesamtmix. Bass, Mitten und Höhen reagieren auf einzelne Schläge und passen sich dem Song an. Vier fertige Effekte: Bass-Puls, Pegelanzeige, Höhen-Blitzen, Bass-Farbe
 - Lichteffekte mit der Maus zeichnen: Punkte in der Verlaufskurve ziehen, Zwischenpunkte per Doppelklick, Zeitleiste für Dauer und Überblendung
 - Ansicht *Parallel*: Wellenformen der Decks über die ganze Breite direkt untereinander im selben Zeitmaßstab, für Übergänge (Strg+0)
-- Tasten für die Decks: Q W E R und A S D F für Cue, Play, einen Takt vor und zurück, Umschalt+Pfeil lädt den gewählten Song
+- Tasten für die Decks: Q W E R und A S D F für Cue, Play, einen Takt vor und zurück, Strg+Q und Strg+A laden den gewählten Song (auch Umschalt+Pfeil)
 - Tasten frei belegbar unter *Einstellungen → Tastatur*, auch für Sync, Loops, Pitch Bend und Hot Cues auf allen vier Decks
 - Farben der Wellenformen wählbar: Deckfarbe, Lautstärke oder Frequenzen
 - Bibliothek: Lupe in den Spalten Titel und Interpret, ein Klick sucht direkt danach
@@ -26,6 +26,9 @@ Jede Version braucht hier einen Abschnitt. Sein Text erscheint im Release auf Gi
 - Seite *Verbindung*: Bei sACN gibt es keine Node-Suche mehr, sie wird dort nicht gebraucht
 
 **Geändert**
+- Doppelklick in der Bibliothek lädt keinen Song mehr, er ändert das Feld. Laden: ziehen, Strg+Q für Deck A, Strg+A für Deck B, Eingabetaste oder Rechtsklick
+- Strg+A wählt in der Songliste nicht mehr alles aus
+- Markierter Text in Eingabefeldern ist jetzt lesbar
 - *Gespielt* und *Zuletzt* zählen nur noch Songs, die im Master zu hören waren
 - CUE halten spielt immer, auch wenn der Druck den Cue-Punkt gerade erst gesetzt hat
 - Behoben: Per Tastatur oder Controller gehaltene Tasten (CUE, Hot Cues, Loop Roll, Pitch Bend) wurden sofort wieder losgelassen

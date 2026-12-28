@@ -6,6 +6,7 @@
 #include "DatabaseManager.h"
 #include "FolderScanner.h"
 #include "MetadataReader.h"
+#include "TagWriter.h"
 #include "audio/StoredTrack.h"
 #include "video/VideoSync.h"
 #include "light/SongLight.h"
@@ -72,9 +73,9 @@ public:
     void searchMissingIn (const juce::File& folder);
     void remove (const std::vector<std::int64_t>&);         // nur aus der Bibliothek, nie von der Platte
     void setFavorite (std::int64_t id, bool);
-    /** Schreibt Titel, Interpret, Album und Genre im Hintergrund in die Musikdatei und danach in die Bibliothek.
+    /** Schreibt geänderte Angaben (Titel, Interpret, Album, Genre) im Hintergrund in die Musikdatei und danach in die Bibliothek.
         Klappt das Schreiben nicht, bleibt beides unverändert und onMessage nennt den Grund. */
-    void writeTags (std::int64_t id, const Metadata& wanted);
+    void writeTags (std::int64_t id, const tagfile::Changes&);
     std::function<void (const LibraryTrack&)> onTagsWritten;
     void setNotes (std::int64_t id, const juce::String& comment, const juce::String& tags);
     void analyzeAgain (const std::vector<std::int64_t>&);

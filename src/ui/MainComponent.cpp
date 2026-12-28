@@ -77,6 +77,7 @@ MainComponent::MainComponent (ControlRegistry& r, SettingsManager& s, AudioServi
     effects.setFourDecks (layout.fourDecks);
 
     // Ausgangspunkt ist die tatsächlich angezeigte Größe, nicht der evtl. begrenzte Wunschwert.
+    library.onKey = [this] (const juce::KeyPress& k) { return runKey (k); };
     lowerSplitter.onDragStart = [this] { dragStart = juce::jmax (library.getHeight(), video.getHeight()); };
     lowerSplitter.onDrag = [this] (int delta)
     {

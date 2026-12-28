@@ -27,7 +27,7 @@ const std::vector<KeyMap::Action>& KeyMap::actions()
         const auto standard = [] (int deck, const juce::String& what) -> K
         {
             if (deck > 1) return {};
-            if (what == "load") return { deck == 0 ? K::leftKey : K::rightKey, M::shiftModifier, 0 };
+            if (what == "load") return { deck == 0 ? 'Q' : 'A', M::ctrlModifier, 0 };
             const int i = juce::StringArray { "cue", "play", "bar.forward", "bar.back" }.indexOf (what);
             return i < 0 ? K() : K (deck == 0 ? "QWER"[i] : "ASDF"[i], M(), 0);
         };
@@ -68,6 +68,9 @@ juce::String KeyMap::find (const juce::KeyPress& key) const
     for (const bool changed : { true, false })      // eigene Belegungen gehen vor Standardtasten
         for (auto& a : actions())
             if (isChanged (a.id) == changed && same (get (a), key)) return a.id;
+    // Zweite Taste zum Laden, solange die erste nicht geändert ist
+    for (int d = 0; d < 2; ++d)
+        if (! isChanged (deckId (d, "load")) && same (K (d == 0 ? K::leftKey : K::rightKey, M::shiftModifier, 0), key)) return deckId (d, "load");
     return {};
 }
 
@@ -81,7 +84,7 @@ juce::String KeyMap::whyReserved (const juce::KeyPress& key)
         return "Strg+F ist die Suche.";
     if (code == K::F4Key && mods.isAltDown())
         return T8 ("Alt+F4 schließt das Fenster.");
-    if (same (key, K ('a', M::ctrlModifier, 0)) || code == K::deleteKey || code == K::backspaceKey
+    if (code == K::deleteKey || code == K::backspaceKey
         || (! mods.isCtrlDown() && ! mods.isAltDown()
             && (code == K::upKey || code == K::downKey || code == K::returnKey || code == K::homeKey || code == K::endKey || code == K::pageUpKey || code == K::pageDownKey)))
         return describe (key) + T8 (" braucht die Bibliothek.");

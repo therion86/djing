@@ -883,13 +883,18 @@ void MusicLibrary::setFavorite (std::int64_t id, bool on)
     reload (id);
 }
 
-void MusicLibrary::writeTags (std::int64_t id, const Metadata& wanted)
+void MusicLibrary::writeTags (std::int64_t id, const tagfile::Changes& changes)
 {
     const auto* t = find (id);
     if (t == nullptr)
         return;
-    covers.add ([this, id, wanted, file = t->file()]
+    covers.add ([this, id, changes, file = t->file()]
     {
+        // Stand der Datei statt der Bibliothek: Zwei schnelle Änderungen nacheinander dürfen sich nicht aufheben.
+        auto wanted = Metadata::read (file);
+        juce::String* const fields[] { &wanted.title, &wanted.artist, &wanted.album, &wanted.genre };
+        for (size_t i = 0; i < changes.size(); ++i)
+            if (changes[i].has_value()) *fields[i] = *changes[i];
         const auto result = Metadata::write (file, wanted);
         if (result.wasOk())
         {

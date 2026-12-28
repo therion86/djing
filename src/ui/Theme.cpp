@@ -57,6 +57,8 @@ Theme::Theme()
     setColour (juce::TooltipWindow::backgroundColourId, colours::raised);
     setColour (juce::TooltipWindow::textColourId, colours::text);
     setColour (juce::TextEditor::backgroundColourId, colours::sunken);
+    setColour (juce::TextEditor::highlightColourId, colours::accent);        // markierter Text ist dunkel
+    setColour (juce::TextEditor::focusedOutlineColourId, colours::accent);
     setColour (juce::ListBox::backgroundColourId, colours::sunken);
     setColour (juce::TableHeaderComponent::backgroundColourId, colours::raised);
     setColour (juce::TableHeaderComponent::textColourId, colours::dimText);

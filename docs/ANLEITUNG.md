@@ -11,11 +11,11 @@
 - **Pitch:** Die Taste über GRID schaltet den Bereich (6, 8, 16, 50 %).
 - **GRID** (oder Klick auf BPM): Tempo eingeben oder tippen, Beatgrid verschieben, Takt-Eins setzen, neu analysieren.
 - **Effekte:** Effekt wählen, Deck zuweisen (A bis D), ON.
-- **Bibliothek:** Dateien oder Ordner hineinziehen oder *Importieren*. Doppelklick lädt auf ein freies Deck, Zeilen lassen sich auf Decks, Playlists und Favoriten ziehen, Rechtsklick zeigt alles Weitere. Cues, Grid, eigene Tags und Kommentare stehen in der Datenbank von Djing. In Musikdateien schreibt es nur, wenn du Titel, Interpret, Album oder Genre änderst.
+- **Bibliothek:** Dateien oder Ordner hineinziehen oder *Importieren*. Laden: Zeile auf ein Deck ziehen, **Strg+Q** (Deck A) oder **Strg+A** (Deck B), Eingabetaste (freies Deck) oder Rechtsklick. Mehrere Songs wählst du mit Umschalt oder Strg und Klick. Zeilen lassen sich auch auf Playlists und Favoriten ziehen. Cues, Grid, eigene Tags und Kommentare stehen in der Datenbank von Djing. In Musikdateien schreibt es nur, wenn du Titel, Interpret, Album oder Genre änderst.
 - **Farben der Wellenformen:** *Einstellungen → Oberfläche*: Deckfarbe, Lautstärke (leise grün, lauter gelb, laut rot) oder Frequenzen (Bass rot, Mitten grün, Höhen hellblau).
 - **Schnell suchen:** Fährst du mit der Maus über Titel oder Interpret, erscheint rechts in der Spalte eine Lupe. Ein Klick darauf sucht in allen Tracks danach. Beim Titel zählt der Teil vor der Klammer, so findest du auch Remixe. Esc im Suchfeld zeigt wieder alles.
 - **Playlists für Gigs:** links **+ Neue Playlist**, dann Songs aus der Liste auf den Namen ziehen. In der Playlist ändert Ziehen die Reihenfolge. Nach einem Klick auf einen Spaltenkopf stellt ein Klick auf den Playlist-Namen sie wieder her. Entf nimmt einen Song heraus. Rechtsklick auf den Namen: umbenennen, als Text speichern, löschen.
-- **Titel, Interpret, Album, Genre ändern:** Song wählen und **F2** drücken (oder Rechtsklick). Djing schreibt es in die Musikdatei, andere Programme sehen es also auch. Es ändert eine Kopie, prüft Tags und Ton und ersetzt erst dann das Original. Geht das nicht, bleibt alles, wie es war, und unten steht der Grund. Der Dateiname bleibt.
+- **Titel, Interpret, Album, Genre ändern:** Doppelklick auf das Feld in der Liste (oder Rechtsklick → *Titel ändern*), tippen, Eingabetaste. Ein Klick daneben speichert auch, Esc verwirft. **F2** öffnet alle vier Angaben auf einmal. Djing schreibt es in die Musikdatei, andere Programme sehen es also auch. Es ändert eine Kopie, prüft Tags und Ton und ersetzt erst dann das Original. Geht das nicht, bleibt alles, wie es war, und unten steht der Grund. Der Dateiname bleibt.
 - **Schon gespielt:** Der Haken **✓** zeigt Songs, die seit dem Einschalten liefen, sie erscheinen außerdem blasser. Mit der Maus darauf siehst du die Uhrzeit. **#** ist die Stelle in Playlist oder Historie, in den anderen Listen die Zeile.
 - **Historie:** Jeder Start von Djing beginnt einen neuen Abend, links unter HISTORIE. Ein Song zählt, sobald er zusammen 30 Sekunden im Master zu hören war (Fader und Crossfader offen). Vorhören im Kopfhörer bei geschlossenem Fader zählt nicht, auch wenn der Song danach im Deck bleibt. Falsches entfernt die Entf-Taste. Nach einem Absturz geht der Abend weiter. Djing löscht Abende nach 60 Tagen.
 - **Liste als Text:** *Als TXT ...* über der Liste speichert eine Historie oder Playlist, eine Zeile je Song: Interpret - Titel. Rechtsklick auf einen Abend macht daraus eine Playlist.
@@ -191,7 +191,7 @@ Das sind die Standardtasten. Unter *Einstellungen → Tastatur* änderst du sie:
 | Play / Pause | W | S |
 | Einen Takt vor (4 Beats) | E | D |
 | Einen Takt zurück | R | F |
-| Gewählten Song der Bibliothek laden | Umschalt+← | Umschalt+→ |
+| Gewählten Song der Bibliothek laden | Strg+Q oder Umschalt+← | Strg+A oder Umschalt+→ |
 
 Ein laufendes Deck wird per Tastatur nicht überladen. Die Tasten gelten im Hauptfenster, nicht beim Tippen in ein Textfeld.
 

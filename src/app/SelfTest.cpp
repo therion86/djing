@@ -232,8 +232,11 @@ static void checkInteraction (AppContext& app, MainComponent& main, juce::String
     search->onTextChange();
     expect (model->getNumRows() == 1, "Suche findet nicht genau einen Track");
     const auto idBefore = track->libraryId;
-    model->cellDoubleClicked (0, (int) MusicLibrary::Column::title, mouseAt (*table, p, p));
-    expect (app.loader.getTrack (0) == app.loader.getTrack (1) && app.loader.getTrack (0)->libraryId != idBefore, "Doppelklick laedt nicht auf das freie Deck");
+    const auto deckBefore = app.loader.getTrack (0);
+    model->cellDoubleClicked (0, (int) MusicLibrary::Column::bpm, mouseAt (*table, p, p));
+    expect (app.loader.getTrack (0) == deckBefore, "Doppelklick laedt einen Song");
+    model->returnKeyPressed (0);
+    expect (app.loader.getTrack (0) == app.loader.getTrack (1) && app.loader.getTrack (0)->libraryId != idBefore, "Eingabetaste laedt nicht auf das freie Deck");
     model->cellClicked (0, (int) MusicLibrary::Column::favorite, mouseAt (*table, p, p));
     expect (app.library.find (app.loader.getTrack (0)->libraryId)->favorite, "Stern setzt keinen Favoriten");
     search->clear();
@@ -316,6 +319,33 @@ static void checkInteraction (AppContext& app, MainComponent& main, juce::String
                 dialog->triggerButtonClick ("In Datei speichern");
                 for (int i = 0; i < 100 && app.loader.getTrack (3)->title == oldTitle; ++i) pumpMessages (50);
                 expect (app.loader.getTrack (3)->title == oldTitle + " (Edit)" && Metadata::read (app.loader.getTrack (3)->file).title == oldTitle + " (Edit)", "Titel kommt nicht in Datei und Deck an");
+            }
+        }
+        // Direkt in der Zelle: Doppelklick, Text, Eingabe; Esc verwirft
+        {
+            const auto song = app.loader.getTrack (2);
+            const auto old = song->artist;
+            int row = 0;
+            while (row < all - 1 && ! model->getCellTooltip (row, (int) MusicLibrary::Column::title).endsWith (song->file.getFileName())) ++row;
+            auto& panel = *table->getParentComponent();
+            const auto editor = [&] { return findChild<juce::TextEditor> (panel, [&] (juce::TextEditor& t) { return &t != search && t.getParentComponent() == &panel; }); };
+            const auto open = [&] { model->cellDoubleClicked (row, (int) MusicLibrary::Column::artist, mouseAt (*table, p, p)); return editor(); };
+            auto* e = open();
+            expect (e != nullptr && e->getText() == old, "Zelle laesst sich nicht aendern");
+            if (e != nullptr)
+            {
+                savePng (main, app.settings.getFile().getSiblingFile ("ui-zelle.png"));
+                e->setText ("Verworfen");
+                e->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
+                pumpMessages (100);
+                expect (editor() == nullptr && song->artist == old, "Esc verwirft nicht");
+                if (e = open(); e != nullptr)
+                {
+                    e->setText ("Neuer Interpret");
+                    e->keyPressed (juce::KeyPress (juce::KeyPress::returnKey));
+                    for (int i = 0; i < 100 && song->artist == old; ++i) pumpMessages (50);
+                }
+                expect (editor() == nullptr && song->artist == "Neuer Interpret" && Metadata::read (song->file).artist == "Neuer Interpret", "Aenderung in der Zelle kommt nicht in der Datei an");
             }
         }
         app.library.deletePlaylist (list);
@@ -1107,7 +1137,17 @@ int runUiSelfTest (AppContext& app, const juce::File& dir)
             r.dispatchChanges();
         }
         if (! main.keyPressed (juce::KeyPress (juce::KeyPress::leftKey, juce::ModifierKeys::shiftModifier, 0)) && r.get ("ui.show.library").isOn()) errors.add ("Umschalt+Links");
-        if (main.keyPressed (juce::KeyPress ('q', juce::ModifierKeys::ctrlModifier, 0))) errors.add ("Strg+Q wirkt wie Q");
+        for (const auto& [key, deck] : { std::pair { 'q', 0 }, { 'a', 1 } })
+        {
+            pumpMessages (60);
+            auto& cueKey = r.get (deckId (deck, "cue"));
+            const auto count = cueKey.pressCount();
+            const juce::KeyPress press (key, juce::ModifierKeys::ctrlModifier, 0);
+            auto* list = findChild<LibraryPanel> (main);        // Strg+A kommt bei der Liste an, bevor sie alles auswählt
+            const bool used = key == 'a' ? list != nullptr && static_cast<juce::KeyListener*> (list)->keyPressed (press, list) : main.keyPressed (press);
+            if (r.get ("ui.show.library").isOn() && ! used) errors.add (juce::String ("Laden mit Strg+") + key);
+            if (cueKey.pressCount() != count) errors.add ("Strg-Taste wirkt wie die Decktaste");
+        }
         if (! main.keyPressed (juce::KeyPress ('0', juce::ModifierKeys::ctrlModifier, 0)) || r.get ("ui.show.waves").isOn())
             errors.add ("Strg+0 schaltet die Wellenformen nicht um");
         r.get ("ui.show.waves").set (1.0);
